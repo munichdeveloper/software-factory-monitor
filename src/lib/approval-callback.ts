@@ -78,6 +78,7 @@ export async function finishApproval(request: Request): Promise<Response> {
       event: 'monitor-approval',
       repository: pending.repository,
       pullRequest: pending.pullRequest,
+      issueNumber: pending.issueNumber,
       githubId: pending.userId,
     }),
   );

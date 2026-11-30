@@ -35,7 +35,12 @@ import {
   type PipelineStep,
   type StepState,
 } from '@/lib/pipeline';
-import { approvalResultLabels, pendingApprovalOf } from '@/lib/approval';
+import {
+  approvalResultLabels,
+  pendingApprovalOf,
+  pendingSubscriptionApproval,
+  type PendingSubscriptionApproval,
+} from '@/lib/approval';
 
 export type ApprovalResult = { result: string; id: string | null } | null;
 
@@ -44,6 +49,9 @@ const priorityLabels = { high: 'Hoch', normal: 'Normal', low: 'Niedrig' } as con
 
 function stageText(entry: QueueEntry) {
   if (entry.stage === 'queued' && entry.waitsForSlot) return 'Wartet auf freien Slot';
+  const subscription = pendingSubscriptionApproval(entry);
+  if (subscription)
+    return `${stageLabels[entry.stage]} (${subscription.runs} von ${subscription.max} in 24 h)`;
   return stageLabels[entry.stage] ?? entry.stage;
 }
 function repoLink(repository: string, issue: number) {
@@ -129,33 +137,48 @@ function Pipeline({ entry }: { entry: QueueEntry }) {
 function Approve({
   repository,
   merge,
+  subscription = null,
   sent,
 }: {
   repository: string;
   merge: MergeProgress | null;
+  /** A subscription-run approval at the issue (software-factory#330) instead of a pull request approval. */
+  subscription?: PendingSubscriptionApproval | null;
   sent: string | null;
 }) {
   const [confirming, setConfirming] = useState(false);
-  const pending = pendingApprovalOf(merge);
+  const pending = subscription ?? pendingApprovalOf(merge);
   if (!pending) return null;
+  const overrides = 'overrides' in pending && pending.overrides;
+  const name = subscription
+    ? `Issue #${subscription.issueNumber}`
+    : `PR #${(pending as { pullRequest: number }).pullRequest}`;
   if (sent === pending.approvalId)
     return (
       <p className="approve">
-        <span className="approve-sent">✓ Freigabe für PR #{pending.pullRequest} gepostet</span>
+        <span className="approve-sent">✓ Freigabe für {name} gepostet</span>
       </p>
     );
   return (
     <form className="approve" action="/api/approve" method="post">
       <input type="hidden" name="repository" value={repository} />
-      <input type="hidden" name="pullRequest" value={pending.pullRequest} />
+      {subscription ? (
+        <input type="hidden" name="issueNumber" value={subscription.issueNumber} />
+      ) : (
+        <input
+          type="hidden"
+          name="pullRequest"
+          value={(pending as { pullRequest: number }).pullRequest}
+        />
+      )}
       <input type="hidden" name="approvalId" value={pending.approvalId} />
       {confirming ? (
         <>
           <span>
-            PR #{pending.pullRequest} freigeben
-            {merge?.risk ? ` (Risiko ${merge.risk})` : ''}
-            {pending.overrides ? ' trotz Zurückstellung durch das Review' : ''}? Der Kommentar wird
-            in deinem Namen gepostet.
+            {subscription
+              ? `Lauf für ${name} über das Claude-Abo-Tageslimit freigeben (${subscription.runs} von ${subscription.max} in 24 h)`
+              : `${name} freigeben${merge?.risk ? ` (Risiko ${merge.risk})` : ''}${overrides ? ' trotz Zurückstellung durch das Review' : ''}`}
+            ? Der Kommentar wird in deinem Namen gepostet.
           </span>
           <button type="submit" className="primary">
             Ja, freigeben
@@ -166,7 +189,11 @@ function Approve({
         </>
       ) : (
         <button type="button" className="primary" onClick={() => setConfirming(true)}>
-          {pending.overrides ? 'Trotz Zurückstellung freigeben' : 'Freigeben'}
+          {subscription
+            ? 'Lauf freigeben'
+            : overrides
+              ? 'Trotz Zurückstellung freigeben'
+              : 'Freigeben'}
         </button>
       )}
     </form>
@@ -303,7 +330,12 @@ function Entry({
           </div>
         )}
         <Pipeline entry={entry} />
-        <Approve repository={repository} merge={entry.merge} sent={approved} />
+        <Approve
+          repository={repository}
+          merge={entry.merge}
+          subscription={pendingSubscriptionApproval(entry)}
+          sent={approved}
+        />
       </div>
       <span className={`badge ${group ?? ''}`}>{stageText(entry)}</span>
       <span className="meta">

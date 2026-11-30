@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { approvalCommand, parseTarget, type ApprovalTarget } from './approval';
+import { approvalCommand, parseTarget, targetNumber, type ApprovalTarget } from './approval';
 
 /** Server-only part of the monitor's approval (see ./approval.ts): the signed pending cookie and the GitHub post. */
 export type PendingApproval = ApprovalTarget & { userId: number; state: string; exp: number };
@@ -27,7 +27,8 @@ export function verifyPending(
     const p = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as PendingApproval;
     const target = parseTarget({
       repository: p.repository,
-      pullRequest: String(p.pullRequest),
+      pullRequest: p.pullRequest === undefined ? undefined : String(p.pullRequest),
+      issueNumber: p.issueNumber === undefined ? undefined : String(p.issueNumber),
       approvalId: p.approvalId,
     });
     if (
@@ -53,7 +54,7 @@ export async function postApproval(
   target: ApprovalTarget,
   fetcher: typeof fetch = fetch,
 ): Promise<void> {
-  const url = `https://api.github.com/repos/${target.repository}/issues/${target.pullRequest}/comments`;
+  const url = `https://api.github.com/repos/${target.repository}/issues/${targetNumber(target)}/comments`;
   let response: Response;
   try {
     response = await fetcher(url, {

@@ -53,7 +53,7 @@ describe('summary', () => {
       stage: 'something-new',
     });
     // The adopted pull request of controla (in review) counts as active.
-    expect(summary(view)).toEqual({ active: 2, waiting: 2, person: 4, stuck: 2, done: 1 });
+    expect(summary(view)).toEqual({ active: 2, waiting: 2, person: 5, stuck: 2, done: 1 });
     expect(groupOf('something-new')).toBeNull();
   });
 });

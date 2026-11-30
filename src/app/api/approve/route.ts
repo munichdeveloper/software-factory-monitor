@@ -31,6 +31,7 @@ export async function POST(request: Request) {
     ? parseTarget({
         repository: form.get('repository'),
         pullRequest: form.get('pullRequest'),
+        issueNumber: form.get('issueNumber'),
         approvalId: form.get('approvalId'),
       })
     : null;
