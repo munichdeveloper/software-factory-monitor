@@ -1,4 +1,4 @@
-import type { MergeProgress, QueueEntry, QueueView } from './queue';
+import type { MergeProgress, QueueEntry, QueueView, SubscriptionApproval } from './queue';
 
 /**
  * Approving a pull request from the monitor (merge step "approval-required").
@@ -19,7 +19,42 @@ const commandPattern = /\/harness approve ([a-f0-9]{64})/;
 const idPattern = /^[a-f0-9]{64}$/;
 const repositoryPattern = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,99}$/;
 
-export type ApprovalTarget = { repository: string; pullRequest: number; approvalId: string };
+/** What an approval is posted at: a pull request (risk gate) or an issue (subscription run); exactly one is set. */
+export type ApprovalTarget = {
+  repository: string;
+  approvalId: string;
+  pullRequest?: number;
+  issueNumber?: number;
+};
+
+/** The comment target's number, in the issues API a pull request is an issue too. */
+export const targetNumber = (target: ApprovalTarget) => (target.pullRequest ?? target.issueNumber)!;
+
+export type PendingSubscriptionApproval = {
+  issueNumber: number;
+  approvalId: string;
+  runs: number;
+  max: number;
+};
+
+/**
+ * The approval a task waits for before a coding run may use the Claude subscription beyond its daily cap
+ * (software-factory#330). Null unless the broker offers a valid id with exactly its approve line.
+ */
+export function pendingSubscriptionApproval(entry: QueueEntry): PendingSubscriptionApproval | null {
+  const offer: SubscriptionApproval | null | undefined = entry.subscriptionApproval;
+  if (entry.stage !== 'awaiting-subscription-approval' || !offer) return null;
+  if (!idPattern.test(offer.approvalId) || offer.line !== approvalCommand(offer.approvalId))
+    return null;
+  if (!Number.isSafeInteger(offer.issueNumber) || offer.issueNumber <= 0) return null;
+  if (offer.issueNumber !== entry.issueNumber) return null;
+  return {
+    issueNumber: offer.issueNumber,
+    approvalId: offer.approvalId,
+    runs: offer.runs,
+    max: offer.max,
+  };
+}
 
 export const approvalCommand = (approvalId: string) => `/harness approve ${approvalId}`;
 
@@ -65,29 +100,46 @@ export function isCurrent(view: QueueView, target: ApprovalTarget): boolean {
     ...(repository?.entries ?? []).map((e) => pendingApproval(e)),
     ...(repository?.pullRequests ?? []).map((pr) => pendingApprovalOf(pr.merge)),
   ];
-  return offered.some(
-    (pending) =>
-      pending?.pullRequest === target.pullRequest && pending.approvalId === target.approvalId,
+  const subscription = (repository?.entries ?? []).map((e) => pendingSubscriptionApproval(e));
+  return (
+    (target.pullRequest !== undefined &&
+      offered.some(
+        (pending) =>
+          pending?.pullRequest === target.pullRequest && pending?.approvalId === target.approvalId,
+      )) ||
+    (target.issueNumber !== undefined &&
+      subscription.some(
+        (pending) =>
+          pending?.issueNumber === target.issueNumber && pending?.approvalId === target.approvalId,
+      ))
   );
 }
 
 /** Validates the form fields of an approval request; null for anything malformed. */
 export function parseTarget(input: {
   repository: unknown;
-  pullRequest: unknown;
+  pullRequest?: unknown;
+  issueNumber?: unknown;
   approvalId: unknown;
 }): ApprovalTarget | null {
-  const { repository, pullRequest, approvalId } = input;
+  const { repository, approvalId } = input;
+  // Exactly one of the two numbers names the target.
+  const hasPr = input.pullRequest != null && input.pullRequest !== '';
+  const hasIssue = input.issueNumber != null && input.issueNumber !== '';
+  if (hasPr === hasIssue) return null;
+  const field = hasPr ? input.pullRequest : input.issueNumber;
   if (typeof repository !== 'string' || !repositoryPattern.test(repository)) return null;
   if (typeof approvalId !== 'string' || !idPattern.test(approvalId)) return null;
-  const number = typeof pullRequest === 'string' ? Number(pullRequest) : NaN;
-  if (!/^[1-9][0-9]{0,9}$/.test(String(pullRequest)) || !Number.isSafeInteger(number)) return null;
-  return { repository, pullRequest: number, approvalId };
+  const number = typeof field === 'string' ? Number(field) : NaN;
+  if (!/^[1-9][0-9]{0,9}$/.test(String(field)) || !Number.isSafeInteger(number)) return null;
+  return hasPr
+    ? { repository, pullRequest: number, approvalId }
+    : { repository, issueNumber: number, approvalId };
 }
 
 /** What the page says after an approval attempt (query `freigabe`). */
 export const approvalResultLabels: Record<string, string> = {
-  ok: 'Freigabe als Kommentar am PR gepostet. Die Factory mergt beim nächsten Merge-Durchlauf, wenn sich nichts geändert hat.',
+  ok: 'Freigabe als Kommentar gepostet. Die Factory mergt beim nächsten Merge-Durchlauf, wenn sich nichts geändert hat.',
   demo: 'Demo: Es wurde nichts gepostet.',
   APPROVAL_STALE:
     'Die Factory wartet nicht mehr auf diese Freigabe (neuer Stand am PR oder schon erledigt). Bitte die Ansicht aktualisieren.',
@@ -100,7 +152,7 @@ export const approvalResultLabels: Record<string, string> = {
   APPROVAL_GITHUB_UNREACHABLE: 'GitHub ist nicht erreichbar. Es wurde nichts gepostet.',
   APPROVAL_TOKEN_REJECTED: 'GitHub hat die Anmeldung abgelehnt. Bitte erneut versuchen.',
   APPROVAL_FORBIDDEN:
-    'GitHub hat den Kommentar abgelehnt: Die GitHub-App des Monitors braucht die Berechtigung „Pull requests: Read and write“ und muss in diesem Repository installiert sein.',
+    'GitHub hat den Kommentar abgelehnt: Die GitHub-App des Monitors braucht die Berechtigung „Pull requests: Read and write“ (bei Issues „Issues: Read and write“) und muss in diesem Repository installiert sein.',
   APPROVAL_GITHUB_FAILED: 'GitHub hat den Kommentar nicht angenommen. Bitte erneut versuchen.',
   APPROVAL_QUEUE_UNAVAILABLE:
     'Die Factory-Laufzeit ist nicht erreichbar; ohne ihren aktuellen Stand wird nichts gepostet.',

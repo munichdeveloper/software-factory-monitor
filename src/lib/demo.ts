@@ -17,6 +17,7 @@ export function demoQueue(now = new Date()): QueueView {
     runs: [],
     merge: null,
     mergedAt: null,
+    subscriptionApproval: null,
   };
   let id = 0;
   const run = (over: Partial<QueueRun>): QueueRun => ({
@@ -91,6 +92,24 @@ export function demoQueue(now = new Date()): QueueView {
             pullRequests: [pr('munichdeveloper/backofficer', 81)],
             runs: [run({ startedAt: ago(48) })],
             merge: merge(81, { step: 'review', risk: 'medium' }),
+          },
+          {
+            ...base,
+            issueNumber: 219,
+            title: 'Lieferantenliste als Excel exportieren',
+            url: 'https://github.com/munichdeveloper/backofficer/issues/219',
+            stage: 'awaiting-subscription-approval',
+            status: 'ready',
+            since: ago(20),
+            subscriptionApproval: {
+              repository: 'munichdeveloper/backofficer',
+              issueNumber: 219,
+              taskVersion: 'b'.repeat(64),
+              approvalId: 'c'.repeat(64),
+              line: '/harness approve ' + 'c'.repeat(64),
+              runs: 12,
+              max: 12,
+            },
           },
           {
             ...base,

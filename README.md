@@ -27,6 +27,14 @@ Sign-in with GitHub (a GitHub App of its own, used for user sign-in only, callba
 user IDs in `MONITOR_ALLOWED_GITHUB_IDS` get a session. Sessions are signed cookies (12 hours) with
 `MONITOR_SESSION_SECRET`; nothing is stored on the server and the GitHub token is discarded after the login.
 
+## Approving runs beyond the subscription cap
+
+When the Claude subscription's daily cap is reached (software-factory#330), a coding run that needs the subscription
+waits at the queue stage `awaiting-subscription-approval` ("Wartet auf dich"). The entry shows a button
+**Lauf freigeben** that posts the broker's line `/harness approve <id>` on the **issue**, as the signed-in person,
+through the same checked flow as the pull request approval below. One approval releases exactly one run; without an
+id the broker currently offers there is no button.
+
 ## Approving pull requests
 
 When the Factory hands a pull request over because its risk class is above `merge.risk.autoMergeUpTo`, the merge

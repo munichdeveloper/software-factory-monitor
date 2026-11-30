@@ -10,6 +10,7 @@ export const stages = [
   'retry',
   'queued',
   'awaiting-grant',
+  'awaiting-subscription-approval',
   'refused',
   'blocked',
   'awaiting-pr',
@@ -39,6 +40,16 @@ const mergeSchema = z.object({
   risk: z.string().nullable(),
   at: z.string(),
 });
+/** A coding run waits for a per-run approval at the Claude subscription's daily cap (software-factory#330). */
+const subscriptionApprovalSchema = z.object({
+  repository: z.string(),
+  issueNumber: z.number().int(),
+  taskVersion: z.string(),
+  approvalId: z.string(),
+  line: z.string(),
+  runs: z.number().int(),
+  max: z.number().int(),
+});
 const entrySchema = z.object({
   issueNumber: z.number().int().positive(),
   title: z.string(),
@@ -59,6 +70,7 @@ const entrySchema = z.object({
   runs: z.array(runSchema).default([]),
   merge: mergeSchema.nullable().default(null),
   mergedAt: z.string().nullable().default(null),
+  subscriptionApproval: subscriptionApprovalSchema.nullable().default(null),
 });
 /** A pull request the merge pass worked on that belongs to no task (adopted with sf:automerge; broker 0.26+). */
 const pullRequestSchema = z.object({
@@ -91,6 +103,7 @@ export const queueViewSchema = z.object({
 });
 export type QueueEntry = z.infer<typeof entrySchema>;
 export type QueueRun = z.infer<typeof runSchema>;
+export type SubscriptionApproval = z.infer<typeof subscriptionApprovalSchema>;
 export type MergeProgress = z.infer<typeof mergeSchema>;
 export type QueueRepository = z.infer<typeof repositorySchema>;
 export type QueuePullRequest = z.infer<typeof pullRequestSchema>;
@@ -124,7 +137,7 @@ export function pullRequestMatches(pr: QueuePullRequest, query: string): boolean
 export const groups = {
   active: ['starting', 'running'],
   waiting: ['retry', 'queued'],
-  person: ['awaiting-approval', 'awaiting-grant', 'awaiting-pr'],
+  person: ['awaiting-approval', 'awaiting-grant', 'awaiting-subscription-approval', 'awaiting-pr'],
   stuck: ['refused', 'blocked', 'failed'],
   done: ['closed'],
 } as const satisfies Record<string, readonly Stage[]>;

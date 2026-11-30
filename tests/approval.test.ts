@@ -1,13 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   isCurrent,
+  pendingSubscriptionApproval,
   pendingApprovalOf,
   parseTarget,
   pendingApproval,
   withoutCommand,
 } from '../src/lib/approval';
 import { postApproval, signPending, verifyPending } from '../src/lib/approval-server';
-import { entryMatches, pullRequestMatches } from '../src/lib/queue';
+import { demoQueue } from '../src/lib/demo';
+import { groupOf, queueViewSchema, entryMatches, pullRequestMatches } from '../src/lib/queue';
 import type { QueueEntry, QueuePullRequest, QueueView } from '../src/lib/queue';
 
 const id = 'ab'.repeat(32);
@@ -142,5 +144,85 @@ describe('approval from the monitor', () => {
     await expect(postApproval('t', target, refused as unknown as typeof fetch)).rejects.toThrow(
       'APPROVAL_FORBIDDEN',
     );
+  });
+});
+
+describe('subscription-run approval at the issue', () => {
+  const offer = {
+    repository: 'munichdeveloper/backofficer',
+    issueNumber: 12,
+    taskVersion: 'v'.repeat(8),
+    approvalId: id,
+    line: `/harness approve ${id}`,
+    runs: 12,
+    max: 12,
+  };
+  const task = (over: Record<string, unknown> = {}) =>
+    ({
+      issueNumber: 12,
+      stage: 'awaiting-subscription-approval',
+      subscriptionApproval: offer,
+      ...over,
+    }) as unknown as QueueEntry;
+  const issueTarget = { repository: offer.repository, issueNumber: 12, approvalId: id };
+
+  it('parses the new stage and its offer from the broker queue', () => {
+    const demo = demoQueue();
+    const parsed = queueViewSchema.parse(JSON.parse(JSON.stringify(demo)));
+    const found = parsed.repositories.flatMap((r) => r.entries).find((e) => e.subscriptionApproval);
+    expect(found?.stage).toBe('awaiting-subscription-approval');
+    expect(groupOf('awaiting-subscription-approval')).toBe('person');
+    expect(pendingSubscriptionApproval(found!)).toMatchObject({ runs: 12, max: 12 });
+  });
+  it('offers the approval only with a valid id and exactly the broker line', () => {
+    expect(pendingSubscriptionApproval(task())).toEqual({
+      issueNumber: 12,
+      approvalId: id,
+      runs: 12,
+      max: 12,
+    });
+    const bad = (o: Record<string, unknown>) =>
+      pendingSubscriptionApproval(task({ subscriptionApproval: { ...offer, ...o } }));
+    expect(bad({ approvalId: 'xyz', line: '/harness approve xyz' })).toBeNull();
+    expect(
+      bad({ approvalId: id.toUpperCase(), line: `/harness approve ${id.toUpperCase()}` }),
+    ).toBeNull();
+    expect(bad({ line: `/harness approve ${'cd'.repeat(32)}` })).toBeNull();
+    expect(bad({ issueNumber: 13 })).toBeNull();
+    expect(pendingSubscriptionApproval(task({ subscriptionApproval: null }))).toBeNull();
+    expect(pendingSubscriptionApproval(task({ stage: 'queued' }))).toBeNull();
+  });
+  it('targets an issue and never both an issue and a pull request', () => {
+    expect(
+      parseTarget({ repository: offer.repository, issueNumber: '12', approvalId: id }),
+    ).toEqual(issueTarget);
+    expect(
+      parseTarget({
+        repository: offer.repository,
+        issueNumber: '12',
+        pullRequest: '7',
+        approvalId: id,
+      }),
+    ).toBeNull();
+    expect(parseTarget({ repository: offer.repository, approvalId: id })).toBeNull();
+    expect(
+      parseTarget({ repository: offer.repository, issueNumber: '0', approvalId: id }),
+    ).toBeNull();
+  });
+  it('posts only an id the broker currently offers, at the issue', async () => {
+    const v = view(task());
+    expect(isCurrent(v, issueTarget)).toBe(true);
+    expect(isCurrent(v, { ...issueTarget, approvalId: 'cd'.repeat(32) })).toBe(false);
+    expect(isCurrent(v, { ...issueTarget, issueNumber: 13 })).toBe(false);
+    expect(isCurrent(view(task({ stage: 'queued' })), issueTarget)).toBe(false);
+    const fetcher = vi.fn(async () => new Response('{}', { status: 201 }));
+    await postApproval('user-token', issueTarget, fetcher as unknown as typeof fetch);
+    const [url, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(`https://api.github.com/repos/${offer.repository}/issues/12/comments`);
+    expect(JSON.parse(String(init.body))).toEqual({ body: offer.line });
+  });
+  it('keeps the issue target in the signed pending cookie', () => {
+    const pending = { ...issueTarget, userId: 1, state: 'x'.repeat(24), exp: Date.now() + 60000 };
+    expect(verifyPending(signPending(pending, secret), secret)).toEqual(pending);
   });
 });

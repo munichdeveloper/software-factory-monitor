@@ -168,7 +168,14 @@ export function pipeline(entry: QueueEntry): PipelineStep[] {
   const runs = entry.runs;
   const latest = runs.at(-1);
   const running = latest?.active || (!runs.length && !!entry.run);
-  const startStages = ['queued', 'awaiting-grant', 'awaiting-approval', 'refused', 'starting'];
+  const startStages = [
+    'queued',
+    'awaiting-grant',
+    'awaiting-approval',
+    'awaiting-subscription-approval',
+    'refused',
+    'starting',
+  ];
   const retryWaiting = entry.stage === 'retry' && !running;
 
   // Start: grant, slot and admission. Done once an attempt ran.
@@ -180,7 +187,9 @@ export function pipeline(entry: QueueEntry): PipelineStep[] {
     const state: StepState =
       entry.stage === 'refused'
         ? 'failed'
-        : entry.stage === 'awaiting-grant' || entry.stage === 'awaiting-approval'
+        : entry.stage === 'awaiting-grant' ||
+            entry.stage === 'awaiting-approval' ||
+            entry.stage === 'awaiting-subscription-approval'
           ? 'person'
           : entry.stage === 'starting'
             ? 'current'

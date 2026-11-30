@@ -6,6 +6,7 @@ export const stageLabels: Record<string, string> = {
   retry: 'Wiederholung geplant',
   queued: 'In Warteschlange',
   'awaiting-grant': 'Wartet auf harness:ready',
+  'awaiting-subscription-approval': 'Wartet auf Freigabe: Lauf über das Claude-Abo-Tageslimit',
   refused: 'Start abgelehnt',
   blocked: 'Blockiert',
   'awaiting-pr': 'PR wartet auf Review',
