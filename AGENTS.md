@@ -1,9 +1,11 @@
 # Agent notes
 
-- Read-only dashboard with one exception: approving a pull request the Factory handed over
-  (`/harness approve <id>`, see README "Approving pull requests"). That comment is posted with the signed-in person's
-  own GitHub token, never with an App or service credential, and only for an id the broker currently asks for. Add no
-  other endpoints that change Factory state; other actions belong in the SF Manager.
+- Read-only dashboard with two exceptions, both the same `/harness approve <id>` comment: approving a pull request
+  the Factory handed over (see README "Approving pull requests"), and approving one coding run beyond the Claude
+  subscription's daily cap on its issue (software-factory#330, Johannes 2026-11-30; README "Approving runs beyond the
+  subscription cap"). That comment is posted with the signed-in person's own GitHub token, never with an App or service
+  credential, and only for an id the broker currently asks for. Add no other endpoints that change Factory state; other
+  actions belong in the SF Manager.
 - The only data sources are the broker's `GET /v1/queue` and `GET /v1/analytics` (cost page); do not call the GitHub
   API for queue or cost data (the App installation's request quota is shared with the Factory).
 - UI text is German; code, comments and docs are English.
