@@ -79,6 +79,13 @@ the GitHub environment `production` of this repository: the configuration declar
 (Factory 0.12.0), the SF Manager renders them into the wrapper's `deploy-env`, and each deployment writes them to
 `.sf-deploy.env`. `MONITOR_HOST` defaults to `sf-monitor.srv2127002.hstgr.cloud` in the compose file, so the host needs no `.env`.
 
+These are the monitor's runtime values. Keep them apart from what the Factory's own runs in this repository use
+(repository secrets `ANTHROPIC_API_KEY` and `CLAUDE_CODE_OAUTH_TOKEN` for coding, `DEPLOY_*` in `production` for the
+deployment); neither reaches the other. To add a runtime value: put it into the `production` environment through the
+SF Manager's Vault first, then add it to `deploy.secrets` (the app reads all of `.sf-deploy.env`); a declared
+secret that GitHub does not have is left out of `.sf-deploy.env` with a warning in the deploy log. Overview:
+[software-factory docs/security.md, "Where credentials live"](https://github.com/munichdeveloper/software-factory/blob/main/docs/security.md#where-credentials-live).
+
 ```yaml
 deploy:
   enabled: true
