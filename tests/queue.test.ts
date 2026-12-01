@@ -1,6 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import { demoQueue } from '../src/lib/demo';
-import { fetchQueue, groupOf, nextReconcile, summary } from '../src/lib/queue';
+import {
+  fetchQueue,
+  groupOf,
+  isActiveRepository,
+  nextReconcile,
+  summary,
+  type QueueEntry,
+  type QueuePullRequest,
+  type QueueRepository,
+} from '../src/lib/queue';
+import type { RuntimeEvent } from '../src/lib/events';
 import { relative } from '../src/lib/time';
 
 const token = 'q'.repeat(32);
@@ -103,5 +113,101 @@ describe('next reconciliation in the header (software-factory#197)', () => {
     expect(nextReconcile(legacy, { ...repo, observedAt: '2026-11-20T16:29:00Z' }, now)).toBe(
       'nächster frühestens in 2 Min.',
     );
+  });
+});
+
+describe('active repositories', () => {
+  const repo = (patch: Partial<QueueRepository> = {}): QueueRepository => ({
+    repositoryId: 1,
+    repository: 'beispiel/repo',
+    observedAt: '2026-12-01T10:00:00Z',
+    outcome: null,
+    failure: null,
+    slots: { active: 0, max: 1 },
+    entries: [],
+    pullRequests: [],
+    ...patch,
+  });
+  const entry = (issueNumber: number, stage: string): QueueEntry => ({
+    issueNumber,
+    title: `Aufgabe ${issueNumber}`,
+    url: `https://github.com/beispiel/repo/issues/${issueNumber}`,
+    stage,
+    status: stage,
+    priority: null,
+    attempts: { used: 0, max: 3 },
+    since: '2026-12-01T09:00:00Z',
+    run: null,
+    reason: null,
+    retryAt: null,
+    waitsForSlot: false,
+    dependsOn: [],
+    pullRequests: [],
+    runs: [],
+    merge: null,
+    mergedAt: null,
+    subscriptionApproval: null,
+  });
+  const pr = (number: number, step: string, mergedAt: string | null = null): QueuePullRequest => ({
+    number,
+    url: `https://github.com/beispiel/repo/pull/${number}`,
+    title: `PR ${number}`,
+    state: mergedAt ? 'closed' : 'open',
+    mergedAt,
+    merge: { pullRequest: number, step, detail: null, risk: null, at: '2026-12-01T09:30:00Z' },
+  });
+  const refused = (at: string): RuntimeEvent => ({
+    id: 1,
+    repository: 'beispiel/repo',
+    type: 'start_refused',
+    issueNumber: 7,
+    executionId: null,
+    at,
+    recordedAt: at,
+    data: { code: 'EXECUTOR_WRAPPER_RELEASE_MISMATCH', repositoryWide: true },
+  });
+
+  it('counts an open task', () => {
+    expect(isActiveRepository(repo({ entries: [entry(7, 'queued')] }))).toBe(true);
+  });
+  it('ignores a repository with finished tasks only, unless the done group is selected', () => {
+    const done = repo({ entries: [entry(7, 'closed')] });
+    expect(isActiveRepository(done)).toBe(false);
+    expect(isActiveRepository(done, [], 'done')).toBe(true);
+    expect(isActiveRepository(done, [], 'active')).toBe(false);
+  });
+  it('counts an open adopted pull request but not a merged one', () => {
+    expect(isActiveRepository(repo({ pullRequests: [pr(9, 'review')] }))).toBe(true);
+    expect(
+      isActiveRepository(repo({ pullRequests: [pr(9, 'merged', '2026-12-01T09:40:00Z')] })),
+    ).toBe(false);
+  });
+  it('counts a taken slot', () => {
+    expect(isActiveRepository(repo({ slots: { active: 1, max: 1 } }))).toBe(true);
+  });
+  it('counts a failed reconcile', () => {
+    expect(
+      isActiveRepository(
+        repo({ failure: { reason: 'GITHUB_HTTP_403', at: '2026-12-01T10:00:00Z' } }),
+      ),
+    ).toBe(true);
+  });
+  it('counts a repository-wide refusal that still stands', () => {
+    const view = repo({ entries: [entry(7, 'refused')] });
+    expect(isActiveRepository(view, [refused('2026-12-01T09:55:00Z')])).toBe(true);
+    // Without the refused entry: a refusal the live view no longer shows is over.
+    expect(isActiveRepository(repo(), [refused('2026-12-01T09:55:00Z')])).toBe(false);
+    // A refusal newer than the last reconcile counts on its own.
+    expect(isActiveRepository(repo(), [refused('2026-12-01T10:05:00Z')])).toBe(true);
+  });
+  it('ignores an empty repository', () => {
+    expect(isActiveRepository(repo())).toBe(false);
+    expect(isActiveRepository(repo({ slots: null, observedAt: null }))).toBe(false);
+  });
+  it('leaves the demo with at least one inactive repository', () => {
+    const view = demoQueue(new Date('2026-11-18T12:00:00Z'));
+    const active = view.repositories.map((r) => isActiveRepository(r, view.events));
+    expect(active).toContain(true);
+    expect(active).toContain(false);
   });
 });
