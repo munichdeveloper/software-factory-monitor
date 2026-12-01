@@ -1,6 +1,6 @@
 import { relative } from './time';
 import { z } from 'zod';
-import { runtimeEventSchema } from './events';
+import { repositoryRefusal, runtimeEventSchema, type RuntimeEvent } from './events';
 
 /** The broker's queue view (software-factory, GET /v1/queue). Unknown stages are kept, not rejected. */
 export const stages = [
@@ -168,6 +168,32 @@ export function pullRequestGroup(pr: QueuePullRequest): Group {
     default:
       return 'stuck';
   }
+}
+/**
+ * Whether a repository's Factory is active: something is open (a task or an adopted pull request outside "done"), a
+ * slot is taken, its last reconcile failed or a repository-wide refusal stands. With a selected group, a repository that
+ * has entries in that group counts as well, so e.g. "Erledigt (24 h)" still shows every repository's finished tasks.
+ */
+export function isActiveRepository(
+  repository: QueueRepository,
+  events: RuntimeEvent[] = [],
+  group: Group | null = null,
+): boolean {
+  if (repository.entries.some((e) => groupOf(e.stage) !== 'done')) return true;
+  if (repository.pullRequests.some((pr) => pullRequestGroup(pr) !== 'done')) return true;
+  if ((repository.slots?.active ?? 0) > 0) return true;
+  if (repository.failure) return true;
+  const live = {
+    observedAt: repository.observedAt,
+    stages: new Map(repository.entries.map((e) => [e.issueNumber, e.stage])),
+  };
+  if (repositoryRefusal(events, repository.repository, live)) return true;
+  if (group)
+    return (
+      repository.entries.some((e) => groupOf(e.stage) === group) ||
+      repository.pullRequests.some((pr) => pullRequestGroup(pr) === group)
+    );
+  return false;
 }
 export function summary(view: QueueView): Record<Group, number> {
   const counts: Record<Group, number> = { active: 0, waiting: 0, person: 0, stuck: 0, done: 0 };

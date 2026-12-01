@@ -8,6 +8,7 @@ import {
   pullRequestMatches,
   type MergeProgress,
   groups,
+  isActiveRepository,
   nextReconcile,
   pullRequestGroup,
   summary,
@@ -476,6 +477,8 @@ export function QueueBoard({
   const [filter, setFilter] = useState<Group | null>(null);
   const [repo, setRepo] = useState('');
   const [query, setQuery] = useState('');
+  // Starts on with every page load: repositories where nothing happens stay out of the way until switched off.
+  const [activeOnly, setActiveOnly] = useState(true);
   const [loading, setLoading] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -508,7 +511,9 @@ export function QueueBoard({
   }, [refresh]);
 
   const counts = useMemo(() => (view ? summary(view) : null), [view]);
-  const repositories = (view?.repositories ?? []).filter((r) => !repo || r.repository === repo);
+  const repositories = (view?.repositories ?? []).filter((r) =>
+    repo ? r.repository === repo : !activeOnly || isActiveRepository(r, view?.events ?? [], filter),
+  );
 
   return (
     <main className="board">
@@ -580,8 +585,21 @@ export function QueueBoard({
           </select>
         </label>
       )}
+      <label className="repo-filter">
+        <input
+          type="checkbox"
+          checked={activeOnly}
+          onChange={(e) => setActiveOnly(e.target.checked)}
+        />{' '}
+        Nur aktive Factories anzeigen
+      </label>
       {view && !view.repositories.length && (
         <p className="empty">Die Laufzeit bedient noch kein Repository.</p>
+      )}
+      {view && view.repositories.length > 0 && !repositories.length && (
+        <p className="empty">
+          Gerade keine aktive Factory. Schalter abwählen, um alle Repositories zu sehen.
+        </p>
       )}
       {repositories.map((repository) => (
         <Repository
