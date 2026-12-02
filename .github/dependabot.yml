@@ -1,0 +1,13 @@
+version: 2
+updates:
+  # Reports new versions and security updates for the SHA-pinned GitHub Actions.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: munichdeveloper/software-factory
+      - dependency-name: munichdeveloper/software-factory/*
+    groups:
+      actions:
+        patterns: ['*']
