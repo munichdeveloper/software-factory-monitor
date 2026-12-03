@@ -1,6 +1,8 @@
 import type { MergeProgress, QueueRun, QueueView } from './queue';
 import type { AnalyticsCall, AnalyticsView, CostEval } from './analytics';
 import type { MetricsItem, MetricsView, RouterCase, RouterGroup } from './metrics';
+import type { Bucket } from './interventions';
+import type { LoadedInterventions } from './load';
 
 /** Sample data for MONITOR_DEMO=1 (development only) and tests. */
 export function demoQueue(now = new Date()): QueueView {
@@ -1012,5 +1014,56 @@ function demoRouter(now: Date): NonNullable<MetricsView['router']> {
         flag: 'underpowered',
       }),
     ],
+  };
+}
+
+/** Sample intervention rate and incidents for MONITOR_DEMO=1. */
+export function demoInterventions(
+  query: { days: number; repository: string | null; bucket: Bucket },
+  now = new Date(),
+): LoadedInterventions {
+  const points = query.bucket === 'week' ? 8 : 7;
+  const step = query.bucket === 'week' ? 7 * 86400000 : 86400000;
+  const block = {
+    incidents: 4,
+    escalations: 1,
+    completedTasks: 16,
+    rate: 0.25,
+    tasksWithInterventionShare: 0.19,
+    incidentsPerRun: 0.12,
+    approvals: 3,
+    series: Array.from({ length: points }, (_, i) => ({
+      period: new Date(now.getTime() - (points - 1 - i) * step).toISOString(),
+      incidents: i % 3,
+      completedTasks: i % 4 === 0 ? 0 : 3,
+      rate: i % 4 === 0 ? null : (i % 3) / 3,
+    })),
+    byModule: [
+      { module: 'merge', incidents: 3 },
+      { module: null, incidents: 1 },
+    ],
+  };
+  const repo = 'munichdeveloper/controla';
+  return {
+    rate: { ...block, repositories: [{ ...block, repository: repo }] },
+    series: { ...block, repositories: [{ ...block, repository: repo }] },
+    incidents: [
+      {
+        at: new Date(now.getTime() - 3600000).toISOString(),
+        repository: repo,
+        issueNumber: 140,
+        prNumber: 141,
+        trigger: 'merge-queue',
+        symptom: 'PR blieb nach grünem CI hängen',
+        cause: null,
+        action: 'Merge erneut angestoßen',
+        actor: 'johannes',
+        outcome: 'gelöst',
+        effort: null,
+        module: 'merge',
+        escalated: false,
+      },
+    ],
+    error: null,
   };
 }
