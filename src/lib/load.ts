@@ -1,7 +1,14 @@
 import { fetchAnalytics, type AnalyticsView } from './analytics';
-import { demoAnalytics, demoMetrics, demoQueue } from './demo';
+import { demoAnalytics, demoInterventions, demoMetrics, demoQueue } from './demo';
 import { demoMode, env } from './env';
 import { fetchEvents } from './events';
+import {
+  fetchIncidents,
+  fetchInterventionRate,
+  type Bucket,
+  type Incident,
+  type InterventionRate,
+} from './interventions';
 import { fetchMetrics, type MetricsView } from './metrics';
 import { fetchQueue, type QueueView } from './queue';
 
@@ -57,5 +64,34 @@ export async function loadMetrics(query: {
     const code =
       error instanceof Error && /^[A-Z_]+$/.test(error.message) ? error.message : 'RUNTIME_FAILED';
     return { view: null, error: code };
+  }
+}
+
+export type InterventionQuery = { days: number; repository: string | null; bucket: Bucket };
+export type LoadedInterventions =
+  | { rate: InterventionRate; series: InterventionRate; incidents: Incident[]; error: null }
+  | { rate: null; series: null; incidents: null; error: string };
+/**
+ * The intervention rate of the window, its trend (7 days by day or 8 weeks by week) and the latest
+ * incidents. A failure is returned as a fixed code and never throws, so the rest of the page renders.
+ */
+export async function loadInterventions(query: InterventionQuery): Promise<LoadedInterventions> {
+  if (demoMode()) return demoInterventions(query);
+  try {
+    const url = env().FACTORY_RUNTIME_URL,
+      token = env().FACTORY_MONITOR_TOKEN;
+    const [rate, series, incidents] = await Promise.all([
+      fetchInterventionRate(url, token, { days: query.days, bucket: 'day' }),
+      fetchInterventionRate(url, token, {
+        days: query.bucket === 'week' ? 56 : 7,
+        bucket: query.bucket,
+      }),
+      fetchIncidents(url, token, query),
+    ]);
+    return { rate, series, incidents, error: null };
+  } catch (error) {
+    const code =
+      error instanceof Error && /^[A-Z_]+$/.test(error.message) ? error.message : 'RUNTIME_FAILED';
+    return { rate: null, series: null, incidents: null, error: code };
   }
 }

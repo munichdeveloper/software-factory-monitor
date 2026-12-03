@@ -942,3 +942,17 @@ button.primary {
     grid-template-columns: minmax(0, 7rem) minmax(0, 1fr) 4.5rem;
   }
 }
+.incident-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+.incident-list li {
+  display: grid;
+  gap: 0.15rem;
+  overflow-wrap: anywhere;
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid var(--border);
+}

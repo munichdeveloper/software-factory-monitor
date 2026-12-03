@@ -1,7 +1,9 @@
 import Link from 'next/link';
+import { InterventionSection } from '@/components/intervention-section';
+import type { InterventionOptions } from '@/lib/interventions-query';
 import { periods, usd } from '@/lib/analytics';
 import { errorLabels } from '@/lib/labels';
-import type { LoadedMetrics } from '@/lib/load';
+import type { LoadedInterventions, LoadedMetrics } from '@/lib/load';
 import {
   duration,
   outcomeClasses,
@@ -565,10 +567,14 @@ export function MetricsBoard({
   loaded,
   query,
   login,
+  interventions,
+  options,
 }: {
   loaded: LoadedMetrics;
   query: Query;
   login: string;
+  interventions: LoadedInterventions;
+  options: InterventionOptions;
 }) {
   const view = loaded.view;
   return (
@@ -628,6 +634,7 @@ export function MetricsBoard({
         )}
       </nav>
       {loaded.error && <p className="alert">{errorLabels[loaded.error] ?? loaded.error}</p>}
+      <InterventionSection loaded={interventions} query={query} options={options} />
       {view && (
         <>
           <LeadTimes view={view} />
