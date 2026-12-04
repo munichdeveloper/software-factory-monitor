@@ -2,52 +2,91 @@ import { z } from 'zod';
 
 /**
  * The broker's intervention rate and incident log (software-factory#437):
- * GET /v1/intervention-rate and GET /v1/incidents. The core fields are required, so a reply with
- * other field names (or `{}`) is rejected as RUNTIME_INVALID_RESPONSE instead of silently showing
- * zeros. Only the additional ratios and counts default, as a broker may not send them yet.
+ * GET /v1/intervention-rate and GET /v1/incidents. The schemas follow the broker's reply
+ * (`src/runtime/incidents.ts` there: `total` + `repositories`, `interventionRate`, `modules`,
+ * `series[].start`; incidents with `occurredAt`, `measure`, `result`, `escalation`) and map it to
+ * the shape the page renders. The core fields are required, so a reply with other field names
+ * (or `{}`) is rejected as RUNTIME_INVALID_RESPONSE instead of silently showing zeros.
  */
-const optionalRatio = z.number().nullable().default(null);
-const seriesPoint = z.object({
-  period: z.string(),
-  incidents: z.number(),
-  completedTasks: z.number(),
-  rate: z.number().nullable(),
-});
-const moduleRow = z.object({ module: z.string().nullable(), incidents: z.number() });
-const rateBlock = z.object({
+const ratio = z.number().nullable();
+const brokerMetrics = {
   incidents: z.number(),
   escalations: z.number(),
   completedTasks: z.number(),
-  rate: z.number().nullable(),
-  tasksWithInterventionShare: optionalRatio,
-  incidentsPerRun: optionalRatio,
+  interventionRate: ratio,
+  tasksWithIncidentShare: ratio.default(null),
+  incidentsPerCodingRun: ratio.default(null),
   approvals: z.number().default(0),
-  series: z.array(seriesPoint),
-  byModule: z.array(moduleRow),
+};
+const brokerSeries = z.object({
+  ...brokerMetrics,
+  modules: z.record(z.string(), z.number()),
+  series: z.array(z.object({ start: z.string(), ...brokerMetrics })),
 });
-export const interventionRateSchema = rateBlock.extend({
-  repositories: z.array(rateBlock.extend({ repository: z.string() })),
+type BrokerSeries = z.infer<typeof brokerSeries>;
+const toBlock = (b: BrokerSeries) => ({
+  incidents: b.incidents,
+  escalations: b.escalations,
+  completedTasks: b.completedTasks,
+  rate: b.interventionRate,
+  tasksWithInterventionShare: b.tasksWithIncidentShare,
+  incidentsPerRun: b.incidentsPerCodingRun,
+  approvals: b.approvals,
+  series: b.series.map((p) => ({
+    period: p.start,
+    incidents: p.incidents,
+    completedTasks: p.completedTasks,
+    rate: p.interventionRate,
+  })),
+  byModule: Object.entries(b.modules)
+    .filter(([, incidents]) => incidents > 0)
+    .sort((a, b) => b[1] - a[1])
+    .map(([module, incidents]) => ({ module: module as string | null, incidents })),
 });
-export const incidentSchema = z.object({
-  at: z.string(),
-  repository: z.string(),
-  issueNumber: z.number().int().nullable().default(null),
-  prNumber: z.number().int().nullable().default(null),
-  trigger: z.string().nullable().default(null),
-  symptom: z.string().nullable().default(null),
-  cause: z.string().nullable().default(null),
-  action: z.string().nullable().default(null),
-  actor: z.string().nullable().default(null),
-  outcome: z.string().nullable().default(null),
-  effort: z.string().nullable().default(null),
-  module: z.string().nullable().default(null),
-  escalated: z.boolean().default(false),
-});
+export const interventionRateSchema = z
+  .object({
+    total: brokerSeries,
+    repositories: z.array(brokerSeries.extend({ repository: z.string() })),
+  })
+  .transform((v) => ({
+    ...toBlock(v.total),
+    repositories: v.repositories.map((r) => ({ ...toBlock(r), repository: r.repository })),
+  }));
+const text = z.string().nullable().default(null);
+export const incidentSchema = z
+  .object({
+    occurredAt: z.string(),
+    repository: z.string(),
+    issueNumber: z.number().int().nullable().default(null),
+    prNumber: z.number().int().nullable().default(null),
+    trigger: text,
+    symptom: text,
+    cause: text,
+    measure: text,
+    actor: text,
+    result: text,
+    module: text,
+    escalation: z.boolean().default(false),
+  })
+  .transform((i) => ({
+    at: i.occurredAt,
+    repository: i.repository,
+    issueNumber: i.issueNumber,
+    prNumber: i.prNumber,
+    trigger: i.trigger,
+    symptom: i.symptom,
+    cause: i.cause,
+    action: i.measure,
+    actor: i.actor,
+    outcome: i.result,
+    module: i.module,
+    escalated: i.escalation,
+  }));
 export const incidentsSchema = z.object({ incidents: z.array(incidentSchema) });
 
-export type InterventionRate = z.infer<typeof interventionRateSchema>;
-export type RateBlock = z.infer<typeof rateBlock>;
-export type Incident = z.infer<typeof incidentSchema>;
+export type InterventionRate = z.output<typeof interventionRateSchema>;
+export type RateBlock = ReturnType<typeof toBlock>;
+export type Incident = z.output<typeof incidentSchema>;
 export type Bucket = 'day' | 'week';
 /** Most incidents shown in the list. */
 export const maxIncidents = 50;
@@ -57,7 +96,7 @@ async function get<T>(
   token: string,
   path: string,
   params: Record<string, string>,
-  schema: z.ZodType<T>,
+  schema: z.ZodType<T, unknown>,
   fetcher: typeof fetch,
 ): Promise<T> {
   const url = new URL(path, baseUrl);
