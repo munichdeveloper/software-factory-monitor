@@ -1059,7 +1059,6 @@ export function demoInterventions(
         action: 'Merge erneut angestoßen',
         actor: 'johannes',
         outcome: 'gelöst',
-        effort: null,
         module: 'merge',
         escalated: false,
       },
