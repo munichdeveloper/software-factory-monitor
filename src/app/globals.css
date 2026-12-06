@@ -263,6 +263,10 @@ button.ghost {
 .entry:first-child {
   border-top: 0;
 }
+/* Adopted pull requests are a second list right after the tasks: keep the line between them. */
+.entries + .entries > .entry:first-child {
+  border-top: 1px solid var(--border);
+}
 .position {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
