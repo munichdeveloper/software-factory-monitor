@@ -106,6 +106,8 @@ merge:
     enabled: true
     mode: enforce
     autoMergeUpTo: high
+    # Johannes 2026-12-07 (SF #466): from high up, a model checks for objections; none found -> merge without approval.
+    objectionCheckFrom: high
     assessor:
       provider: openai
 
