@@ -183,6 +183,9 @@ button.ghost {
 .tile.person .count {
   color: var(--person);
 }
+.tile.predecessor .count {
+  color: var(--waiting);
+}
 .tile.stuck .count {
   color: var(--stuck);
 }
@@ -306,6 +309,10 @@ button.ghost {
 .badge.person {
   background: var(--person-bg);
   color: var(--person);
+}
+.badge.predecessor {
+  background: var(--waiting-bg);
+  color: var(--waiting);
 }
 .badge.stuck {
   background: var(--stuck-bg);

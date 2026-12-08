@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import type { Loaded } from '@/lib/load';
 import {
   entryMatches,
-  groupOf,
+  entryGroup,
   pullRequestMatches,
   type MergeProgress,
   groups,
@@ -51,6 +51,7 @@ const priorityLabels = { high: 'Hoch', normal: 'Normal', low: 'Niedrig' } as con
 
 function stageText(entry: QueueEntry) {
   if (entry.stage === 'queued' && entry.waitsForSlot) return 'Wartet auf freien Slot';
+  if (entryGroup(entry) === 'predecessor') return groupLabels.predecessor;
   const subscription = pendingSubscriptionApproval(entry);
   if (subscription)
     return `${stageLabels[entry.stage]} (${subscription.runs} von ${subscription.max} in 24 h)`;
@@ -220,6 +221,7 @@ const pullRequestGroupText: Record<Group, string> = {
   active: 'In Prüfung',
   waiting: 'Wartet',
   person: 'Wartet auf dich',
+  predecessor: 'Wartet auf Vorgänger',
   stuck: 'Hängt',
   done: 'Erledigt',
 };
@@ -275,7 +277,7 @@ function Entry({
   event: RuntimeEvent | undefined;
   approved: string | null;
 }) {
-  const group = groupOf(entry.stage);
+  const group = entryGroup(entry);
   const details: ReactNode[] = [];
   if (entry.reason) details.push(reasonLabels[entry.reason] ?? entry.reason);
   if (event)
@@ -378,9 +380,7 @@ function Repository({
   const refusal = repositoryRefusal(events, repository.repository, live);
   // Finished tasks leave the list at once; the "Erledigt (24 h)" tile still counts them and shows them when selected.
   const entries = repository.entries.filter(
-    (e) =>
-      (filter ? groupOf(e.stage) === filter : groupOf(e.stage) !== 'done') &&
-      entryMatches(e, query),
+    (e) => (filter ? entryGroup(e) === filter : entryGroup(e) !== 'done') && entryMatches(e, query),
   );
   const pullRequests = repository.pullRequests.filter(
     (pr) =>
@@ -432,7 +432,7 @@ function Repository({
               key={entry.issueNumber}
               entry={entry}
               repository={repository.repository}
-              position={groupOf(entry.stage) === 'waiting' ? ++waiting : null}
+              position={entryGroup(entry) === 'waiting' ? ++waiting : null}
               now={now}
               event={issueEvent(latest, entry.issueNumber, live)}
               approved={approved}

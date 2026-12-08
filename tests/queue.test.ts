@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { demoQueue } from '../src/lib/demo';
 import {
   fetchQueue,
+  entryGroup,
   groupOf,
   isActiveRepository,
   nextReconcile,
@@ -64,8 +65,27 @@ describe('summary', () => {
       stage: 'something-new',
     });
     // The adopted pull request of controla (in review) counts as active.
-    expect(summary(view)).toEqual({ active: 2, waiting: 2, person: 5, stuck: 2, done: 1 });
+    // The demo's task blocked by an open dependency waits for its predecessor, it is no blocker of its own.
+    expect(summary(view)).toEqual({
+      active: 2,
+      waiting: 2,
+      person: 5,
+      predecessor: 1,
+      stuck: 1,
+      done: 1,
+    });
     expect(groupOf('something-new')).toBeNull();
+  });
+});
+
+describe('waiting for predecessors', () => {
+  it('tells a task waiting for an open dependency apart from a real blocker', () => {
+    expect(entryGroup({ stage: 'blocked', reason: 'Unresolved dependencies: #514' })).toBe(
+      'predecessor',
+    );
+    expect(entryGroup({ stage: 'blocked', reason: 'HARNESS_REQUEST_REJECTED' })).toBe('stuck');
+    expect(entryGroup({ stage: 'blocked', reason: null })).toBe('stuck');
+    expect(entryGroup({ stage: 'queued', reason: 'Unresolved dependencies: #1' })).toBe('waiting');
   });
 });
 

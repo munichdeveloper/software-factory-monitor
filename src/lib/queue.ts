@@ -138,6 +138,8 @@ export const groups = {
   active: ['starting', 'running'],
   waiting: ['retry', 'queued'],
   person: ['awaiting-approval', 'awaiting-grant', 'awaiting-subscription-approval', 'awaiting-pr'],
+  // A blocked task whose only block is an open dependency: it waits for its predecessor and is no hang (see entryGroup).
+  predecessor: [],
   stuck: ['refused', 'blocked', 'failed'],
   done: ['closed'],
 } as const satisfies Record<string, readonly Stage[]>;
@@ -147,6 +149,14 @@ export function groupOf(stage: string): Group | null {
   for (const [group, members] of Object.entries(groups) as [Group, readonly string[]][])
     if (members.includes(stage)) return group;
   return null;
+}
+/** The broker's block reason of a task that waits for open dependencies (software-factory reconstruct). */
+export const predecessorReason = 'Unresolved dependencies';
+/** The group of a task: a blocked task that only waits for its predecessors is no blocker of its own. */
+export function entryGroup(entry: Pick<QueueEntry, 'stage' | 'reason'>): Group | null {
+  if (entry.stage === 'blocked' && entry.reason?.startsWith(predecessorReason))
+    return 'predecessor';
+  return groupOf(entry.stage);
 }
 /** The group of an adopted pull request, from the step the merge pass last left it at. */
 export function pullRequestGroup(pr: QueuePullRequest): Group {
@@ -179,7 +189,7 @@ export function isActiveRepository(
   events: RuntimeEvent[] = [],
   group: Group | null = null,
 ): boolean {
-  if (repository.entries.some((e) => groupOf(e.stage) !== 'done')) return true;
+  if (repository.entries.some((e) => entryGroup(e) !== 'done')) return true;
   if (repository.pullRequests.some((pr) => pullRequestGroup(pr) !== 'done')) return true;
   if ((repository.slots?.active ?? 0) > 0) return true;
   if (repository.failure) return true;
@@ -190,16 +200,23 @@ export function isActiveRepository(
   if (repositoryRefusal(events, repository.repository, live)) return true;
   if (group)
     return (
-      repository.entries.some((e) => groupOf(e.stage) === group) ||
+      repository.entries.some((e) => entryGroup(e) === group) ||
       repository.pullRequests.some((pr) => pullRequestGroup(pr) === group)
     );
   return false;
 }
 export function summary(view: QueueView): Record<Group, number> {
-  const counts: Record<Group, number> = { active: 0, waiting: 0, person: 0, stuck: 0, done: 0 };
+  const counts: Record<Group, number> = {
+    active: 0,
+    waiting: 0,
+    person: 0,
+    predecessor: 0,
+    stuck: 0,
+    done: 0,
+  };
   for (const repository of view.repositories) {
     for (const entry of repository.entries) {
-      const group = groupOf(entry.stage);
+      const group = entryGroup(entry);
       if (group) counts[group]++;
     }
     for (const pr of repository.pullRequests) counts[pullRequestGroup(pr)]++;
