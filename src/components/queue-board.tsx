@@ -12,6 +12,7 @@ import {
   nextReconcile,
   pullRequestGroup,
   summary,
+  withoutRun,
   type Group,
   type QueueEntry,
   type QueuePullRequest,
@@ -511,6 +512,7 @@ export function QueueBoard({
   }, [refresh]);
 
   const counts = useMemo(() => (view ? summary(view) : null), [view]);
+  const hangs = useMemo(() => (view ? withoutRun(view) : null), [view]);
   const repositories = (view?.repositories ?? []).filter((r) =>
     repo ? r.repository === repo : !activeOnly || isActiveRepository(r, view?.events ?? [], filter),
   );
@@ -563,6 +565,12 @@ export function QueueBoard({
             </button>
           ))}
         </nav>
+      )}
+      {hangs !== null && (
+        <p className={hangs ? 'alert' : 'muted'}>
+          Hänger ohne Lauf: {hangs}
+          {hangs ? ' (Aufgaben, die hängen und keinen Ops-Lauf bekommen; Soll ist 0)' : ''}
+        </p>
       )}
       <label className="repo-filter">
         Suche{' '}

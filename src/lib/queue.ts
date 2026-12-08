@@ -207,6 +207,16 @@ export function summary(view: QueueView): Record<Group, number> {
   return counts;
 }
 
+/** The start of a task's reason that the broker's ops agent sets for a stuck task without an ops run (software-factory#579). */
+export const withoutRunText = 'Hänger ohne Lauf';
+/** Stuck tasks without an ops run over all repositories: the number that must stay 0. */
+export function withoutRun(view: QueueView): number {
+  return view.repositories.reduce(
+    (n, r) => n + r.entries.filter((e) => e.reason?.startsWith(withoutRunText)).length,
+    0,
+  );
+}
+
 /**
  * Reads the queue from the broker. Plain HTTP only to the broker's service name on the internal network; anything
  * else must be HTTPS. Fixed error codes only, never the broker's or the network's text.
