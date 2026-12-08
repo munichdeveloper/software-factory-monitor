@@ -485,6 +485,7 @@ export function AnalyticsBoard({
             <Link href="/">Queue</Link>
             <span aria-current="page">Kosten</span>
             <Link href="/metrics">Metriken</Link>
+            <Link href="/abnahmen">Abnahmen</Link>
           </nav>
           <h1>Factory-Kosten</h1>
           <p className="muted">

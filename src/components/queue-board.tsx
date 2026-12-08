@@ -523,6 +523,7 @@ export function QueueBoard({
             <span aria-current="page">Queue</span>
             <Link href="/analytics">Kosten</Link>
             <Link href="/metrics">Metriken</Link>
+            <Link href="/abnahmen">Abnahmen</Link>
           </nav>
           <h1>Factory-Queue</h1>
           <p className="muted">
