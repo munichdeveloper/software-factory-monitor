@@ -6,6 +6,7 @@ import {
   isActiveRepository,
   nextReconcile,
   summary,
+  withoutRun,
   type QueueEntry,
   type QueuePullRequest,
   type QueueRepository,
@@ -65,6 +66,15 @@ describe('summary', () => {
     // The adopted pull request of controla (in review) counts as active.
     expect(summary(view)).toEqual({ active: 2, waiting: 2, person: 5, stuck: 2, done: 1 });
     expect(groupOf('something-new')).toBeNull();
+  });
+});
+
+describe('hangs without a run', () => {
+  it('counts the tasks whose reason the ops agent marked as a hang without a run', () => {
+    const view = structuredClone(demoQueue());
+    expect(withoutRun(view)).toBe(0);
+    view.repositories[0]!.entries[0]!.reason = 'Hänger ohne Lauf: attempt-unknown';
+    expect(withoutRun(view)).toBe(1);
   });
 });
 
