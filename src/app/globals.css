@@ -964,3 +964,17 @@ button.primary {
   grid-template-columns: 4.5rem minmax(0, 1fr) 3.25rem 3.75rem;
   gap: 0.5rem;
 }
+.shots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.shots img {
+  max-width: 16rem;
+  max-height: 10rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.acceptance-video {
+  max-width: 100%;
+}

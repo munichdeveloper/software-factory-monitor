@@ -1,3 +1,5 @@
+import { demoAcceptances } from './demo';
+import { fetchAcceptances, acceptanceDays, type Acceptance } from './acceptance';
 import { fetchAnalytics, type AnalyticsView } from './analytics';
 import { demoAnalytics, demoInterventions, demoMetrics, demoQueue } from './demo';
 import { demoMode, env } from './env';
@@ -93,5 +95,24 @@ export async function loadInterventions(query: InterventionQuery): Promise<Loade
     const code =
       error instanceof Error && /^[A-Z_]+$/.test(error.message) ? error.message : 'RUNTIME_FAILED';
     return { rate: null, series: null, incidents: null, error: code };
+  }
+}
+
+export type LoadedAcceptances =
+  { acceptances: Acceptance[]; error: null } | { acceptances: null; error: string };
+/** The acceptance runs of the last `days` days, or the fixed code of why they could not be read. */
+export async function loadAcceptances(days = acceptanceDays): Promise<LoadedAcceptances> {
+  if (demoMode()) return { acceptances: demoAcceptances(), error: null };
+  try {
+    const acceptances = await fetchAcceptances(
+      env().FACTORY_RUNTIME_URL,
+      env().FACTORY_MONITOR_TOKEN,
+      { days },
+    );
+    return { acceptances, error: null };
+  } catch (error) {
+    const code =
+      error instanceof Error && /^[A-Z_]+$/.test(error.message) ? error.message : 'RUNTIME_FAILED';
+    return { acceptances: null, error: code };
   }
 }

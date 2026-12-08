@@ -584,6 +584,7 @@ export function MetricsBoard({
           <nav className="tabs" aria-label="Ansicht">
             <Link href="/">Queue</Link>
             <Link href="/analytics">Kosten</Link>
+            <Link href="/abnahmen">Abnahmen</Link>
             <span aria-current="page">Metriken</span>
           </nav>
           <h1>Factory-Metriken</h1>

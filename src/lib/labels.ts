@@ -55,6 +55,7 @@ export const errorLabels: Record<string, string> = {
   RUNTIME_METRICS_UNSUPPORTED: 'Die laufende Factory-Version bietet die Metriken noch nicht an.',
   RUNTIME_INTERVENTIONS_UNSUPPORTED:
     'Die laufende Factory-Version bietet die Eingriffsquote noch nicht an.',
+  RUNTIME_ACCEPTANCE_UNSUPPORTED: 'Die laufende Factory-Version bietet die Abnahmen noch nicht an.',
   RUNTIME_INVALID_RESPONSE: 'Die Laufzeit hat eine unerwartete Antwort geliefert.',
   RUNTIME_URL_INSECURE:
     'FACTORY_RUNTIME_URL muss HTTPS sein (außer runtime-broker im internen Netz).',

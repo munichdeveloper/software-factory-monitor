@@ -2,6 +2,7 @@ import type { MergeProgress, QueueRun, QueueView } from './queue';
 import type { AnalyticsCall, AnalyticsView, CostEval } from './analytics';
 import type { MetricsItem, MetricsView, RouterCase, RouterGroup } from './metrics';
 import type { Bucket } from './interventions';
+import type { Acceptance } from './acceptance';
 import type { LoadedInterventions } from './load';
 
 /** Sample data for MONITOR_DEMO=1 (development only) and tests. */
@@ -1065,4 +1066,49 @@ export function demoInterventions(
     ],
     error: null,
   };
+}
+
+export function demoAcceptances(now = new Date()): Acceptance[] {
+  const ago = (hours: number) => new Date(now.getTime() - hours * 3600000).toISOString();
+  return [
+    {
+      id: 'demo-1',
+      repository: 'munichdeveloper/software-factory-monitor',
+      issueNumber: 68,
+      issueTitle: 'Abnahmen im Monitor',
+      pullRequest: 70,
+      outcome: 'passed',
+      startedAt: ago(5),
+      finishedAt: ago(4.9),
+      costUsd: 0.42,
+      summary: 'Alle Kriterien erfüllt.',
+      criteria: [
+        {
+          criterion: 'Liste sichtbar',
+          result: 'passed',
+          observed: 'Liste zeigt 3 Zeilen.',
+          files: ['liste.png'],
+        },
+      ],
+      video: 'lauf.webm',
+      trace: 'trace.zip',
+      followUpIssue: null,
+    },
+    {
+      id: 'demo-2',
+      repository: 'munichdeveloper/software-factory',
+      issueNumber: 12,
+      issueTitle: 'Filter',
+      pullRequest: null,
+      outcome: 'failed',
+      startedAt: ago(30),
+      finishedAt: ago(29.9),
+      costUsd: 0.8,
+      summary: 'Filter reagiert nicht.',
+      criteria: [{ criterion: 'Filter', result: 'failed', observed: 'Keine Änderung.', files: [] }],
+      video: null,
+      trace: null,
+      followUpIssue: 77,
+    },
+  ];
 }
