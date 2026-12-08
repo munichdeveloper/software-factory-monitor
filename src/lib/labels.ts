@@ -17,6 +17,7 @@ export const groupLabels = {
   active: 'Läuft',
   waiting: 'In Warteschlange',
   person: 'Wartet auf dich',
+  predecessor: 'Wartet auf Vorgänger',
   stuck: 'Blockiert / fehlgeschlagen',
   done: 'Erledigt (24 h)',
 } as const;
