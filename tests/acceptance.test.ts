@@ -31,6 +31,77 @@ const raw = {
   followUpIssue: 9,
 };
 
+const brokerRuns = {
+  runs: [
+    {
+      id: 'r1',
+      repository: 'o/r',
+      issue: 5,
+      pullRequest: 6,
+      outcome: 'passed',
+      status: 'completed',
+      startedAt: '2026-12-01T10:00:00Z',
+      finishedAt: '2026-12-01T10:05:00Z',
+      costUsd: 0.5,
+      summary: 'ok',
+      criteria: [{ criterion: 'K1', result: 'passed', observed: null, files: ['k1.png'] }],
+      files: ['k1.png', 'lauf.webm', 'trace.zip'],
+      followUpIssue: null,
+    },
+    {
+      id: 'r2',
+      repository: 'o/r',
+      issue: 7,
+      pullRequest: null,
+      outcome: null,
+      status: 'deferred',
+      startedAt: '2026-12-02T10:00:00Z',
+      finishedAt: null,
+      costUsd: null,
+      summary: null,
+      criteria: [],
+      files: [],
+      followUpIssue: null,
+    },
+  ],
+};
+
+describe('broker reply shape', () => {
+  const parsed = acceptancesSchema.parse(brokerRuns);
+  const render = (el: unknown, props: object) =>
+    renderToStaticMarkup(createElement(el as never, props));
+  const none = { repository: null, outcome: null };
+  it('reads runs, numeric issues, null outcomes and files', () => {
+    expect(parsed[0]).toMatchObject({
+      issueNumber: 5,
+      issueTitle: null,
+      video: 'lauf.webm',
+      trace: 'trace.zip',
+    });
+    expect(acceptanceFiles(parsed[0]!)).toEqual(['k1.png', 'lauf.webm', 'trace.zip']);
+    expect(parsed[1]).toMatchObject({ outcome: null, status: 'deferred' });
+    expect(acceptancesSchema.safeParse({ runs: 'x' }).success).toBe(false);
+  });
+  it('lists, filters and shows the detail', () => {
+    const loaded = { acceptances: parsed, error: null };
+    const all = render(AcceptanceBoard, { loaded, filter: none, login: 'me' });
+    expect(all).toContain('o/r#5');
+    expect(all).toContain('verschoben');
+    expect(all).toContain('https://github.com/o/r/issues/7');
+    const failed = render(AcceptanceBoard, {
+      loaded,
+      filter: { repository: null, outcome: 'passed' },
+      login: 'me',
+    });
+    expect(failed).toContain('href="/abnahmen/r1"');
+    expect(failed).not.toContain('href="/abnahmen/r2"');
+    const detail = render(AcceptanceDetail, { loaded, id: 'r1', login: 'me' });
+    expect(detail).toContain('<video');
+    expect(detail).toContain('/api/abnahmen/r1/trace.zip');
+    expect(render(AcceptanceDetail, { loaded, id: 'r2', login: 'me' })).toContain('verschoben');
+  });
+});
+
 describe('acceptance schema', () => {
   it('maps the broker reply', () => {
     const [a] = acceptancesSchema.parse([raw]);

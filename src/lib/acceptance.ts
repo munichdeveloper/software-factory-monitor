@@ -12,6 +12,14 @@ export const outcomeLabels: Record<Outcome, string> = {
   failed: 'fehlgeschlagen',
   not_testable: 'nicht prüfbar',
 };
+/** Status of a run that has no valid outcome (yet), as the broker reports it. */
+export const statusLabels: Record<string, string> = {
+  running: 'läuft',
+  completed: 'abgeschlossen',
+  deferred: 'verschoben',
+  invalid: 'ungültig',
+  escalated: 'eskaliert',
+};
 const fileName = z.string().min(1);
 const optionalText = z.string().nullable().default(null);
 const criterionSchema = z
@@ -31,14 +39,23 @@ export const acceptanceSchema = z
   .object({
     id: z.string().regex(/^[A-Za-z0-9_.-]{1,100}$/),
     repository: z.string().regex(/^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/),
-    issue: z.object({ number: z.number().int(), title: optionalText }),
+    // The broker sends the issue number; an object with an optional title is tolerated too.
+    issue: z.union([
+      z
+        .number()
+        .int()
+        .transform((number) => ({ number, title: null as string | null })),
+      z.object({ number: z.number().int(), title: optionalText }),
+    ]),
     pullRequest: z.number().int().nullable().default(null),
-    outcome: z.enum(outcomes),
+    outcome: z.enum(outcomes).nullable().default(null),
+    status: z.string().nullable().default(null),
     startedAt: z.string(),
     finishedAt: z.string().nullable().default(null),
     costUsd: z.number().nullable().default(null),
     summary: optionalText,
     criteria: z.array(criterionSchema).default([]),
+    files: z.array(fileName).default([]),
     video: fileName.nullable().default(null),
     trace: fileName.nullable().default(null),
     followUpIssue: z.number().int().nullable().default(null),
@@ -50,18 +67,21 @@ export const acceptanceSchema = z
     issueTitle: a.issue.title,
     pullRequest: a.pullRequest,
     outcome: a.outcome,
+    status: a.status,
     startedAt: a.startedAt,
     finishedAt: a.finishedAt,
     costUsd: a.costUsd,
     summary: a.summary,
     criteria: a.criteria,
-    video: a.video,
-    trace: a.trace,
+    files: a.files,
+    video: a.video ?? a.files.find((f) => /\.webm$/i.test(f)) ?? null,
+    trace: a.trace ?? a.files.find((f) => /\.zip$/i.test(f)) ?? null,
     followUpIssue: a.followUpIssue,
   }));
 export const acceptancesSchema = z.union([
   z.array(acceptanceSchema),
   z.object({ acceptances: z.array(acceptanceSchema) }).transform((v) => v.acceptances),
+  z.object({ runs: z.array(acceptanceSchema) }).transform((v) => v.runs),
 ]);
 export type Acceptance = z.output<typeof acceptanceSchema>;
 /** Window of the list page. */
@@ -69,7 +89,7 @@ export const acceptanceDays = 14;
 
 /** Names the monitor may serve for an acceptance: only those the broker listed. */
 export function acceptanceFiles(a: Acceptance): string[] {
-  const names = a.criteria.flatMap((c) => c.files);
+  const names = [...a.files, ...a.criteria.flatMap((c) => c.files)];
   if (a.video) names.push(a.video);
   if (a.trace) names.push(a.trace);
   return [...new Set(names)];
