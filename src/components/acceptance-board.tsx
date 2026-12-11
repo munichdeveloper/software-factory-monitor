@@ -4,6 +4,7 @@ import {
   isImage,
   outcomeLabels,
   outcomes,
+  statusLabels,
   type Acceptance,
   type Outcome,
 } from '@/lib/acceptance';
@@ -31,9 +32,11 @@ function href(filter: Filter, change: Partial<Filter>) {
   const query = params.toString();
   return query ? `/abnahmen?${query}` : '/abnahmen';
 }
-const OutcomeBadge = ({ outcome }: { outcome: string }) => (
-  <span className={`badge ${badgeClass[outcome as Outcome] ?? ''}`}>
-    {outcomeLabels[outcome as Outcome] ?? outcome}
+const OutcomeBadge = ({ outcome, status }: { outcome: string | null; status?: string | null }) => (
+  <span className={`badge ${outcome ? (badgeClass[outcome as Outcome] ?? '') : ''}`}>
+    {outcome
+      ? (outcomeLabels[outcome as Outcome] ?? outcome)
+      : (statusLabels[status ?? ''] ?? status ?? 'offen')}
   </span>
 );
 
@@ -128,7 +131,7 @@ export function AcceptanceBoard({
               {rows.map((a) => (
                 <li key={a.id}>
                   <span>
-                    <OutcomeBadge outcome={a.outcome} />{' '}
+                    <OutcomeBadge outcome={a.outcome} status={a.status} />{' '}
                     <Link href={`/abnahmen/${encodeURIComponent(a.id)}`}>
                       {a.repository}#{a.issueNumber}
                       {a.issueTitle ? ` ${a.issueTitle}` : ''}
@@ -173,7 +176,7 @@ export function AcceptanceDetail({
       <Header
         title={a ? `Abnahme ${a.repository}#${a.issueNumber}` : 'Abnahme'}
         login={login}
-        sub={a ? `${a.issueTitle ?? ''} · ${clock(a.startedAt)}` : ''}
+        sub={a ? `${a.issueTitle ? `${a.issueTitle} · ` : ''}${clock(a.startedAt)}` : ''}
       />
       <p>
         <Link href="/abnahmen">← Alle Abnahmen</Link>
@@ -184,7 +187,7 @@ export function AcceptanceDetail({
         <>
           <section className="panel">
             <p>
-              <OutcomeBadge outcome={a.outcome} /> · {cost(a.costUsd)} ·{' '}
+              <OutcomeBadge outcome={a.outcome} status={a.status} /> · {cost(a.costUsd)} ·{' '}
               <a href={issueUrl(a.repository, a.issueNumber)} rel="noreferrer">
                 Issue #{a.issueNumber}
               </a>
