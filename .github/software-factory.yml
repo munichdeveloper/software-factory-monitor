@@ -30,7 +30,7 @@ execution:
   engine: temporal
   rework: true
 llm:
-  provider: openai
+  provider: static # SF #344 (13.12.2026): deterministic planning, no model call per reconcile
   model: gpt-4.1-mini
   reasoningEffort: null
   maxOutputTokens: 4000
