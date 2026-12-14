@@ -22,7 +22,7 @@ autonomy:
     }
 execution:
   dryRun: false
-  maxParallelWorkers: 1
+  maxParallelWorkers: 2
   maxRetries: 2
   maxNewIssues: 3
   workerTimeoutMinutes: 30
