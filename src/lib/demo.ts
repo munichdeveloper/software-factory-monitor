@@ -4,6 +4,7 @@ import type { MetricsItem, MetricsView, RouterCase, RouterGroup } from './metric
 import type { Bucket } from './interventions';
 import type { Acceptance } from './acceptance';
 import type { LoadedInterventions } from './load';
+import type { Timeline, TimelineBar, TimelineQuery } from './timeline';
 
 /** Sample data for MONITOR_DEMO=1 (development only) and tests. */
 export function demoQueue(now = new Date()): QueueView {
@@ -1133,4 +1134,107 @@ export function demoAcceptances(now = new Date()): Acceptance[] {
       followUpIssue: null,
     },
   ];
+}
+
+/** A task with a failed first run, a rework, a pull request and a deploy, shaped like the measured runs of 14.12. */
+export function demoTimeline(query: TimelineQuery, now = new Date()): Timeline {
+  const t0 = now.getTime() - 150 * 60000;
+  const at = (m: number) => new Date(t0 + m * 60000).toISOString();
+  const bar = (
+    label: string,
+    kind: TimelineBar['kind'],
+    from: number,
+    to: number,
+    outcome: string | null = null,
+  ): TimelineBar => ({
+    label,
+    kind,
+    start: at(from),
+    end: at(to),
+    open: false,
+    outcome,
+    url: null,
+  });
+  const run = (start: number, coding: number, outcome: string) => [
+    bar('Vorbereitung', 'prepare', start, start + 2.6),
+    bar('Runner-Warteschlange', 'queue', start + 2.6, start + 2.7),
+    bar('code / validate', 'prepare', start + 2.7, start + 3),
+    bar('Coding', 'coding', start + 3, start + 3 + coding, 'success'),
+    bar('Validierung', 'validation', start + 3 + coding, start + 6.3 + coding, outcome),
+    bar('Ergebnis übernehmen', 'collect', start + 6.3 + coding, start + 8 + coding),
+  ];
+  const lanes = [
+    {
+      id: 'task',
+      label: 'Aufgabe',
+      bars: [bar('Warten auf Start', 'wait', 0, 38)],
+      markers: [
+        { at: at(-1), label: 'Issue angelegt' },
+        { at: at(0), label: 'Freigabe' },
+      ],
+    },
+    {
+      id: 'run-1',
+      label: 'Lauf 1',
+      bars: run(38, 15.8, 'failure'),
+      markers: [{ at: at(61.8), label: 'Ergebnis: failed' }],
+    },
+    {
+      id: 'run-2',
+      label: 'Lauf 2',
+      bars: run(71.6, 6.5, 'success'),
+      markers: [{ at: at(86.1), label: 'Ergebnis: success' }],
+    },
+    {
+      id: 'pr-12',
+      label: 'PR #12',
+      bars: [bar('PR #12 offen', 'pr', 86, 101), bar('CI', 'ci', 86.2, 90.7, 'success')],
+      markers: [
+        { at: at(95.8), label: 'KI-Review' },
+        { at: at(101), label: 'Gemergt' },
+      ],
+    },
+    {
+      id: 'deploy-1',
+      label: 'Nach Merge #12',
+      bars: [
+        bar('CI', 'ci', 101.1, 106.3, 'success'),
+        bar('Software Factory Deploy', 'deploy', 106.4, 112.5, 'success'),
+      ],
+      markers: [],
+    },
+  ];
+  const totals = Object.fromEntries(
+    [
+      'wait',
+      'prepare',
+      'queue',
+      'coding',
+      'validation',
+      'collect',
+      'run',
+      'pr',
+      'ci',
+      'deploy',
+    ].map((k) => [k, 0]),
+  ) as Timeline['totals'];
+  for (const b of lanes.flatMap((l) => l.bars))
+    totals[b.kind] += Date.parse(b.end) - Date.parse(b.start);
+  const leadMs = 112.5 * 60000,
+    busyMs = (23.8 + 16.5 + 4.5 + 11.4) * 60000;
+  return {
+    repository: query.repository,
+    issueNumber: query.issue,
+    title: 'Beispielaufgabe mit Nacharbeit',
+    url: `https://github.com/${query.repository}/issues/${query.issue}`,
+    start: at(0),
+    end: at(112.5),
+    lanes,
+    totals,
+    leadMs,
+    busyMs,
+    idleMs: leadMs - busyMs,
+    truncated: false,
+    requests: 18,
+  };
 }

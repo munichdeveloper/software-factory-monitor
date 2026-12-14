@@ -54,6 +54,9 @@ export const errorLabels: Record<string, string> = {
   RUNTIME_ANALYTICS_UNSUPPORTED:
     'Die laufende Factory-Version bietet die Kosten-Analyse noch nicht an.',
   RUNTIME_METRICS_UNSUPPORTED: 'Die laufende Factory-Version bietet die Metriken noch nicht an.',
+  RUNTIME_TIMELINE_UNSUPPORTED: 'Die laufende Factory-Version bietet die Zeitleiste noch nicht an.',
+  TIMELINE_ISSUE_NOT_FOUND: 'Dieses Issue gibt es im Repository nicht.',
+  TIMELINE_UNKNOWN_REPOSITORY: 'Dieses Repository wird von der Factory nicht betreut.',
   RUNTIME_INTERVENTIONS_UNSUPPORTED:
     'Die laufende Factory-Version bietet die Eingriffsquote noch nicht an.',
   RUNTIME_ACCEPTANCE_UNSUPPORTED: 'Die laufende Factory-Version bietet die Abnahmen noch nicht an.',

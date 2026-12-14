@@ -1,7 +1,7 @@
 import { demoAcceptances } from './demo';
 import { fetchAcceptances, acceptanceDays, type Acceptance } from './acceptance';
 import { fetchAnalytics, type AnalyticsView } from './analytics';
-import { demoAnalytics, demoInterventions, demoMetrics, demoQueue } from './demo';
+import { demoAnalytics, demoInterventions, demoMetrics, demoQueue, demoTimeline } from './demo';
 import { demoMode, env } from './env';
 import { fetchEvents } from './events';
 import {
@@ -13,6 +13,7 @@ import {
 } from './interventions';
 import { fetchMetrics, type MetricsView } from './metrics';
 import { fetchQueue, type QueueView } from './queue';
+import { fetchTimeline, type Timeline, type TimelineQuery } from './timeline';
 
 export type Loaded = { view: QueueView; error: null } | { view: null; error: string };
 /** The current queue, or the fixed code of why it could not be read. */
@@ -114,5 +115,21 @@ export async function loadAcceptances(days = acceptanceDays): Promise<LoadedAcce
     const code =
       error instanceof Error && /^[A-Z_]+$/.test(error.message) ? error.message : 'RUNTIME_FAILED';
     return { acceptances: null, error: code };
+  }
+}
+
+export type LoadedTimeline = { view: Timeline; error: null } | { view: null; error: string };
+/** One task's timeline, or the fixed code of why it could not be read. */
+export async function loadTimeline(query: TimelineQuery): Promise<LoadedTimeline> {
+  if (demoMode()) return { view: demoTimeline(query), error: null };
+  try {
+    return {
+      view: await fetchTimeline(env().FACTORY_RUNTIME_URL, env().FACTORY_MONITOR_TOKEN, query),
+      error: null,
+    };
+  } catch (error) {
+    const code =
+      error instanceof Error && /^[A-Z_]+$/.test(error.message) ? error.message : 'RUNTIME_FAILED';
+    return { view: null, error: code };
   }
 }

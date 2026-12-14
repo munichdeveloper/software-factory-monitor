@@ -20,6 +20,7 @@ import {
   type QueueView,
 } from '@/lib/queue';
 import { errorLabels, groupLabels, reasonLabels, stageLabels } from '@/lib/labels';
+import { timelineHref } from '@/lib/timeline';
 import {
   eventLabel,
   issueEvent,
@@ -326,6 +327,9 @@ function Entry({
         <a href={entry.url} target="_blank" rel="noreferrer">
           <span className="number">#{entry.issueNumber}</span> {entry.title}
         </a>
+        <Link className="timeline-link" href={timelineHref(repository, entry.issueNumber)}>
+          Zeitleiste
+        </Link>
         {details.length > 0 && (
           <div className="details">
             {details.map((d, i) => (

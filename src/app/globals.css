@@ -985,3 +985,157 @@ button.primary {
 .acceptance-video {
   max-width: 100%;
 }
+
+/* Task timeline (Gantt, software-factory#744) */
+.timeline-form {
+  align-items: center;
+}
+.timeline-form input {
+  font: inherit;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+}
+.timeline-form input[name='repository'] {
+  width: 18rem;
+  max-width: 100%;
+}
+.gantt {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.75rem 1rem;
+  margin-bottom: 1rem;
+  overflow-x: auto;
+}
+.gantt-row {
+  display: grid;
+  grid-template-columns: 9rem minmax(36rem, 1fr);
+  align-items: center;
+  min-height: 1.9rem;
+  border-top: 1px solid var(--border);
+}
+.gantt-axis {
+  border-top: 0;
+  min-height: 1.4rem;
+}
+.gantt-label {
+  font-size: 0.85rem;
+  padding-right: 0.5rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gantt-track {
+  position: relative;
+  height: 1.9rem;
+}
+.gantt-axis .gantt-track {
+  height: 1.4rem;
+}
+.gantt-tick {
+  position: absolute;
+  top: 0.2rem;
+  transform: translateX(-50%);
+  font-size: 0.72rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.gantt-tick:first-child {
+  transform: none;
+}
+.gantt-grid {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px dashed var(--border);
+}
+.gantt-bar {
+  position: absolute;
+  top: 0.45rem;
+  height: 1rem;
+  min-width: 2px;
+  border-radius: 3px;
+  background: var(--step-other);
+}
+.gantt-bar.open {
+  background-image: repeating-linear-gradient(
+    45deg,
+    transparent 0 4px,
+    rgba(255, 255, 255, 0.35) 4px 8px
+  );
+}
+.gantt-bar.failed {
+  outline: 2px solid var(--stuck);
+}
+.kind-wait {
+  background: var(--person-bg);
+  border: 1px dashed var(--person);
+}
+.kind-prepare {
+  background: var(--step-other);
+}
+.kind-queue {
+  background: var(--person);
+}
+.kind-coding,
+.kind-run {
+  background: var(--step-coding);
+}
+.kind-validation {
+  background: var(--step-review);
+}
+.kind-collect {
+  background: var(--step-planner);
+}
+.kind-pr {
+  background: var(--waiting-bg);
+  border: 1px solid var(--waiting);
+  top: 0.3rem;
+  height: 1.3rem;
+}
+.kind-ci {
+  background: #0f8b8d;
+}
+.kind-deploy {
+  background: var(--active);
+}
+.gantt-marker {
+  position: absolute;
+  top: 0.1rem;
+  bottom: 0.1rem;
+  width: 2px;
+  background: var(--text);
+}
+.gantt-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  list-style: none;
+  padding: 0.6rem 0 0;
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.gantt-swatch {
+  display: inline-block;
+  width: 0.9rem;
+  height: 0.7rem;
+  border-radius: 2px;
+  vertical-align: middle;
+}
+.gantt-swatch.marker {
+  width: 2px;
+  background: var(--text);
+}
+.timeline-link {
+  margin-left: 0.5rem;
+  font-size: 0.8rem;
+}
+@media (max-width: 640px) {
+  .gantt-row {
+    grid-template-columns: 5.5rem minmax(36rem, 1fr);
+  }
+}

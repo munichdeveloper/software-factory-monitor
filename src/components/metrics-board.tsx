@@ -14,6 +14,7 @@ import {
   type RouterGroup,
 } from '@/lib/metrics';
 import { clock } from '@/lib/time';
+import { timelineHref } from '@/lib/timeline';
 
 type Query = { days: number; repository: string | null };
 function href(query: Query, change: Partial<Query>) {
@@ -282,6 +283,12 @@ function Items({ view }: { view: MetricsView }) {
                       {i.repository.split('/')[1]}
                       {i.prNumber ? ` · PR #${i.prNumber}` : ''}
                     </span>
+                    <Link
+                      className="timeline-link"
+                      href={timelineHref(i.repository, i.issueNumber)}
+                    >
+                      Zeitleiste
+                    </Link>
                   </td>
                   <td>
                     <span className={`chip ${i.mergedBy === 'factory' ? 'router' : 'escalation'}`}>
