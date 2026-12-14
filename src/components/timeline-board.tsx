@@ -278,8 +278,8 @@ export function TimelineBoard({
           <nav className="tabs axis-switch" aria-label="Zeitachse">
             {(
               [
-                ['relative', 'Relativ (Start → +6:00 h)'],
-                ['clock', 'Uhrzeit (13:30 → 19:30 Uhr)'],
+                ['relative', 'Relativ (ab Start)'],
+                ['clock', 'Uhrzeit'],
               ] as const
             ).map(([id, label]) =>
               id === axis ? (
