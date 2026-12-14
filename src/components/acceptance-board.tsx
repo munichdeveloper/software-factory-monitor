@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { MainNav } from '@/components/main-nav';
 import {
   fileHref,
   isImage,
@@ -44,14 +45,7 @@ function Header({ title, login, sub }: { title: string; login: string; sub?: str
   return (
     <header className="top">
       <div>
-        <nav className="tabs" aria-label="Ansicht">
-          <Link href="/">Queue</Link>
-          <Link href="/analytics">Kosten</Link>
-          <Link href="/metrics">Metriken</Link>
-          <Link href="/abnahmen" aria-current={sub ? undefined : 'page'}>
-            Abnahmen
-          </Link>
-        </nav>
+        <MainNav current="acceptance" linked={!!sub} />
         <h1>{title}</h1>
         {sub && <p className="muted">{sub}</p>}
       </div>

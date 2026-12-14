@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { MainNav } from '@/components/main-nav';
 import { InterventionSection } from '@/components/intervention-section';
 import type { InterventionOptions } from '@/lib/interventions-query';
 import { periods, usd } from '@/lib/analytics';
@@ -588,12 +589,7 @@ export function MetricsBoard({
     <main className="board">
       <header className="top">
         <div>
-          <nav className="tabs" aria-label="Ansicht">
-            <Link href="/">Queue</Link>
-            <Link href="/analytics">Kosten</Link>
-            <Link href="/abnahmen">Abnahmen</Link>
-            <span aria-current="page">Metriken</span>
-          </nav>
+          <MainNav current="metrics" />
           <h1>Factory-Metriken</h1>
           <p className="muted">
             {view

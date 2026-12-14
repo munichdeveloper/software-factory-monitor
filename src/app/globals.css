@@ -1139,3 +1139,8 @@ button.primary {
     grid-template-columns: 5.5rem minmax(36rem, 1fr);
   }
 }
+
+/* Switch between offsets and clock times on the timeline's axis. */
+.axis-switch {
+  margin: 1rem 0 0.5rem;
+}

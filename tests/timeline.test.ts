@@ -1,8 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { demoTimeline } from '../src/lib/demo';
 import {
+  axisOf,
   fetchTimeline,
+  offset,
   position,
+  recentTasks,
+  tickLabel,
   ticks,
   timelineHref,
   timelineQuery,
@@ -74,5 +78,48 @@ describe('timeline layout', () => {
     const view = demoTimeline(query);
     expect(timelineSchema.parse(view)).toEqual(view);
     expect(view.busyMs + view.idleMs).toBe(view.leadMs);
+  });
+});
+
+describe('timeline axis and task list', () => {
+  const span = { start: '2026-12-14T12:30:00Z', end: '2026-12-14T18:30:00Z' };
+  it('labels ticks relative to the start or with the Berlin clock time', () => {
+    expect(tickLabel(span, 0, 'relative')).toBe('Start');
+    expect(tickLabel(span, 6 * 3600000, 'relative')).toBe('+6:00 h');
+    expect(tickLabel(span, 0, 'clock')).toBe('13:30');
+    expect(tickLabel(span, 6 * 3600000, 'clock')).toBe('19:30');
+    const long = { start: span.start, end: '2026-12-15T18:30:00Z' };
+    expect(tickLabel(long, 24 * 3600000, 'clock')).toBe('15.12., 13:30');
+    expect(offset(10 * 60000)).toBe('+10 Min.');
+  });
+  it('keeps the chosen axis in links and defaults to relative', () => {
+    expect(axisOf('clock')).toBe('clock');
+    expect(axisOf(undefined)).toBe('relative');
+    expect(axisOf('x')).toBe('relative');
+    expect(timelineHref('owner/repo', 3, 'clock')).toBe(
+      '/timeline?repository=owner%2Frepo&issue=3&axis=clock',
+    );
+    expect(timelineHref('owner/repo', 3)).toBe('/timeline?repository=owner%2Frepo&issue=3');
+  });
+  it('lists the queue tasks latest change first', () => {
+    const entry = (issueNumber: number, since: string) => ({
+      issueNumber,
+      title: `T${issueNumber}`,
+      stage: 'closed',
+      since,
+    });
+    const queue = {
+      repositories: [
+        {
+          repository: 'a/x',
+          entries: [entry(1, '2026-12-14T10:00:00Z'), entry(2, '2026-12-14T12:00:00Z')],
+        },
+        { repository: 'a/y', entries: [entry(7, '2026-12-14T11:00:00Z')] },
+      ],
+    } as unknown as Parameters<typeof recentTasks>[0];
+    expect(recentTasks(queue, 2).map((t) => `${t.repository}#${t.issueNumber}`)).toEqual([
+      'a/x#2',
+      'a/y#7',
+    ]);
   });
 });
