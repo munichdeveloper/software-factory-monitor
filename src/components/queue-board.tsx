@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { MainNav } from '@/components/main-nav';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Loaded } from '@/lib/load';
 import {
@@ -525,12 +526,7 @@ export function QueueBoard({
     <main className="board">
       <header className="top">
         <div>
-          <nav className="tabs" aria-label="Ansicht">
-            <span aria-current="page">Queue</span>
-            <Link href="/analytics">Kosten</Link>
-            <Link href="/metrics">Metriken</Link>
-            <Link href="/abnahmen">Abnahmen</Link>
-          </nav>
+          <MainNav current="queue" />
           <h1>Factory-Queue</h1>
           <p className="muted">
             {view ? `Stand ${relative(view.generatedAt, now)} · ` : ''}aktualisiert sich alle{' '}

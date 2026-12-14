@@ -1,13 +1,19 @@
 import Link from 'next/link';
+import { MainNav } from '@/components/main-nav';
 import { errorLabels } from '@/lib/labels';
 import type { LoadedTimeline } from '@/lib/load';
 import { duration, share } from '@/lib/metrics';
 import { clock } from '@/lib/time';
+import { stageLabels } from '@/lib/labels';
 import {
   barKinds,
   barLabels,
   position,
+  tickLabel,
   ticks,
+  timelineHref,
+  type Axis,
+  type RecentTask,
   type Timeline,
   type TimelineBar,
   type TimelineQuery,
@@ -17,25 +23,16 @@ const span = (bar: Pick<TimelineBar, 'start' | 'end'>) =>
   Date.parse(bar.end) - Date.parse(bar.start);
 const describe = (bar: TimelineBar) =>
   `${bar.label}: ${duration(span(bar))} (${clock(bar.start)} bis ${bar.open ? 'läuft' : clock(bar.end)})${bar.outcome ? ` · ${bar.outcome}` : ''}`;
-const offset = (ms: number) => {
-  const minutes = Math.round(ms / 60000);
-  if (minutes === 0) return 'Start';
-  if (minutes < 60) return `+${minutes} Min.`;
-  if (minutes < 48 * 60)
-    return `+${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')} h`;
-  return `+${Math.round(minutes / 1440)} T.`;
-};
-
-function Chart({ view }: { view: Timeline }) {
-  const axis = ticks(view);
+function Chart({ view, axis }: { view: Timeline; axis: Axis }) {
+  const marks = ticks(view);
   return (
     <section className="gantt" aria-label="Gantt-Diagramm">
       <div className="gantt-row gantt-axis" aria-hidden="true">
         <span className="gantt-label" />
         <div className="gantt-track">
-          {axis.map((t) => (
+          {marks.map((t) => (
             <span key={t.ms} className="gantt-tick" style={{ left: `${t.at}%` }}>
-              {offset(t.ms)}
+              {tickLabel(view, t.ms, axis)}
             </span>
           ))}
         </div>
@@ -44,7 +41,7 @@ function Chart({ view }: { view: Timeline }) {
         <div key={lane.id} className="gantt-row">
           <span className="gantt-label">{lane.label}</span>
           <div className="gantt-track">
-            {axis.map((t) => (
+            {marks.map((t) => (
               <span key={t.ms} className="gantt-grid" style={{ left: `${t.at}%` }} />
             ))}
             {lane.bars.map((bar, i) => {
@@ -181,10 +178,14 @@ function Steps({ view }: { view: Timeline }) {
 export function TimelineBoard({
   loaded,
   query,
+  axis,
+  recent,
   login,
 }: {
   loaded: LoadedTimeline | null;
   query: TimelineQuery | null;
+  axis: Axis;
+  recent: RecentTask[];
   login: string;
 }) {
   const view = loaded?.view ?? null;
@@ -192,13 +193,7 @@ export function TimelineBoard({
     <main className="board">
       <header className="top">
         <div>
-          <nav className="tabs" aria-label="Ansicht">
-            <Link href="/">Queue</Link>
-            <Link href="/analytics">Kosten</Link>
-            <Link href="/abnahmen">Abnahmen</Link>
-            <Link href="/metrics">Metriken</Link>
-            <span aria-current="page">Zeitleiste</span>
-          </nav>
+          <MainNav current="timeline" />
           <h1>
             {view ? (
               <a href={view.url} target="_blank" rel="noreferrer">
@@ -242,13 +237,63 @@ export function TimelineBoard({
             size={6}
           />
         </label>
+        {axis === 'clock' && <input type="hidden" name="axis" value="clock" />}
         <button type="submit">Anzeigen</button>
       </form>
+      {!query && recent.length > 0 && (
+        <section className="panel" aria-label="Letzte Aufgaben">
+          <header>
+            <h2>Letzte Aufgaben</h2>
+          </header>
+          <table>
+            <thead>
+              <tr>
+                <th>Aufgabe</th>
+                <th>Repository</th>
+                <th>Stand</th>
+                <th>Seit</th>
+              </tr>
+            </thead>
+            <tbody>
+              {recent.map((t) => (
+                <tr key={`${t.repository}#${t.issueNumber}`}>
+                  <td>
+                    <Link href={timelineHref(t.repository, t.issueNumber, axis)}>
+                      <span className="number">#{t.issueNumber}</span> {t.title}
+                    </Link>
+                  </td>
+                  <td className="muted">{t.repository}</td>
+                  <td className="muted">{stageLabels[t.stage] ?? t.stage}</td>
+                  <td className="muted">{clock(t.since)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
       {loaded?.error && <p className="alert">{errorLabels[loaded.error] ?? loaded.error}</p>}
       {view && (
         <>
           <Summary view={view} />
-          <Chart view={view} />
+          <nav className="tabs axis-switch" aria-label="Zeitachse">
+            {(
+              [
+                ['relative', 'Relativ (Start → +6:00 h)'],
+                ['clock', 'Uhrzeit (13:30 → 19:30 Uhr)'],
+              ] as const
+            ).map(([id, label]) =>
+              id === axis ? (
+                <span key={id} aria-current="page">
+                  {label}
+                </span>
+              ) : (
+                <Link key={id} href={timelineHref(view.repository, view.issueNumber, id)}>
+                  {label}
+                </Link>
+              ),
+            )}
+          </nav>
+          <Chart view={view} axis={axis} />
           {view.truncated && (
             <p className="muted">
               Ältere Läufe oder Pull Requests wurden ausgelassen, um GitHub-Anfragen zu sparen.

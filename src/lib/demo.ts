@@ -1167,7 +1167,8 @@ export function demoTimeline(query: TimelineQuery, now = new Date()): Timeline {
     {
       id: 'task',
       label: 'Aufgabe',
-      bars: [bar('Warten auf Start', 'wait', 0, 38)],
+      // Between the runs nothing ran: the broker shows such gaps as waiting (software-factory#744).
+      bars: [bar('Warten auf Start', 'wait', 0, 38), bar('Warten', 'wait', 61.8, 71.6)],
       markers: [
         { at: at(-1), label: 'Issue angelegt' },
         { at: at(0), label: 'Freigabe' },

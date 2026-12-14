@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { MainNav } from '@/components/main-nav';
 import type { LoadedAnalytics } from '@/lib/load';
 import {
   periods,
@@ -481,12 +482,7 @@ export function AnalyticsBoard({
     <main className="board">
       <header className="top">
         <div>
-          <nav className="tabs" aria-label="Ansicht">
-            <Link href="/">Queue</Link>
-            <span aria-current="page">Kosten</span>
-            <Link href="/metrics">Metriken</Link>
-            <Link href="/abnahmen">Abnahmen</Link>
-          </nav>
+          <MainNav current="analytics" />
           <h1>Factory-Kosten</h1>
           <p className="muted">
             {view
