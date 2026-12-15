@@ -258,7 +258,7 @@ export function TimelineBoard({
               {recent.map((t) => (
                 <tr key={`${t.repository}#${t.issueNumber}`}>
                   <td>
-                    <Link href={timelineHref(t.repository, t.issueNumber, axis)}>
+                    <Link prefetch={false} href={timelineHref(t.repository, t.issueNumber, axis)}>
                       <span className="number">#{t.issueNumber}</span> {t.title}
                     </Link>
                   </td>
@@ -287,7 +287,11 @@ export function TimelineBoard({
                   {label}
                 </span>
               ) : (
-                <Link key={id} href={timelineHref(view.repository, view.issueNumber, id)}>
+                <Link
+                  key={id}
+                  prefetch={false}
+                  href={timelineHref(view.repository, view.issueNumber, id)}
+                >
                   {label}
                 </Link>
               ),
