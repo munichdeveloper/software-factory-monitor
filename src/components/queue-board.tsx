@@ -328,7 +328,11 @@ function Entry({
         <a href={entry.url} target="_blank" rel="noreferrer">
           <span className="number">#{entry.issueNumber}</span> {entry.title}
         </a>
-        <Link className="timeline-link" href={timelineHref(repository, entry.issueNumber)}>
+        <Link
+          className="timeline-link"
+          prefetch={false}
+          href={timelineHref(repository, entry.issueNumber)}
+        >
           Zeitleiste
         </Link>
         {details.length > 0 && (
