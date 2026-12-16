@@ -383,6 +383,38 @@ describe('doc-check runs', () => {
     expect(missing).not.toContain('#0');
   });
 
+  it('does not reject the response for malformed deviations, outline or status', () => {
+    const odd = acceptancesSchema.parse([
+      { ...base, id: 'e1', document: 'a', status: 'drift', deviations: 3 },
+      { ...base, id: 'e2', document: 'b', status: 'drift', deviations: { count: 2 } },
+      {
+        ...base,
+        id: 'e3',
+        document: 'c',
+        status: 'drift',
+        deviations: ['Nur Text', null, 5, [], { title: 7, observed: null, expected: {} }],
+      },
+      { ...base, id: 'e4', document: null, status: 'weird', outline: 42, followUpIssue: null },
+      { ...base, id: 'e5', document: 'e', status: null, deviations: null, outline: [null, {}] },
+    ]);
+    expect(odd).toHaveLength(5);
+    expect(odd[0]?.deviations).toEqual([]);
+    expect(odd[1]?.deviations).toEqual([]);
+    expect(odd[2]?.deviations.map((d) => d.title)).toEqual(['Nur Text', 'Abweichung']);
+    const loadedOdd = { acceptances: odd, error: null };
+    const board = renderToStaticMarkup(
+      createElement(AcceptanceBoard, { loaded: loadedOdd, filter, login: 'x' }),
+    );
+    expect(board).toContain('Doku-Prüfung: a');
+    expect(board).not.toContain('#0');
+    for (const a of odd)
+      expect(
+        renderToStaticMarkup(
+          createElement(AcceptanceDetail, { loaded: loadedOdd, id: a.id, login: 'x' }),
+        ),
+      ).toContain('Doku-Prüfung');
+  });
+
   it('tolerates a run with neither document nor deviations', () => {
     const [a] = acceptancesSchema.parse([{ ...base, id: 'd4', status: 'missing' }]);
     expect(a?.deviations).toEqual([]);

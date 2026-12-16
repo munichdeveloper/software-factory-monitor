@@ -93,6 +93,29 @@ const deviationSchema = z
     expected: d.expected,
   }));
 export type Deviation = z.output<typeof deviationSchema>;
+/** Deviations as sent by the broker: anything but a list is none, a text entry is a title, unusable entries are skipped. */
+const deviationsSchema = z
+  .unknown()
+  .transform((v): Deviation[] => {
+    if (!Array.isArray(v)) return [];
+    return v.flatMap((item): Deviation[] => {
+      if (typeof item === 'string')
+        return item.trim()
+          ? [
+              {
+                title: item.trim(),
+                codeLocation: null,
+                docLocation: null,
+                observed: null,
+                expected: null,
+              },
+            ]
+          : [];
+      const parsed = deviationSchema.safeParse(item);
+      return parsed.success ? [parsed.data] : [];
+    });
+  })
+  .default([]);
 /** Proposed outline of a missing document: a list of headings or one text. */
 const outlineSchema = z
   .unknown()
@@ -156,7 +179,7 @@ export const acceptanceSchema = z
     suggestions: z.array(suggestionSchema).default([]),
     document: z.unknown().default(null),
     documentId: looseText,
-    deviations: z.array(deviationSchema).nullable().default(null),
+    deviations: deviationsSchema,
     outline: outlineSchema,
     proposedOutline: outlineSchema,
   })
@@ -191,7 +214,7 @@ export const acceptanceSchema = z
         ? a.document.id
         : null,
     ),
-    deviations: a.deviations ?? [],
+    deviations: a.deviations,
     outline: a.outline.length > 0 ? a.outline : a.proposedOutline,
   }));
 export const acceptancesSchema = z.union([
