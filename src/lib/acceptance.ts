@@ -22,6 +22,47 @@ export const statusLabels: Record<string, string> = {
 };
 const fileName = z.string().min(1);
 const optionalText = z.string().nullable().default(null);
+/** Roles of a run (software-factory#716/#717): bug-hunt and ui-review runs have no task (issue 0). */
+export const roleLabels: Record<string, string> = {
+  acceptance: 'Abnahme',
+  'bug-hunt': 'Fehlersuche',
+  'ui-review': 'UI-Prüfung',
+};
+/** What became of a finding or suggestion; security findings never become a public issue. */
+export const publishedLabels: Record<string, string> = {
+  pending: 'noch nicht veröffentlicht',
+  issue: 'Issue',
+  advisory: 'privates Security Advisory (Entwurf)',
+  monitor: 'nur hier im Monitor (Sicherheitsbefund, kein öffentliches Issue)',
+  duplicate: 'bereits gemeldet',
+};
+const findingSchema = z
+  .object({
+    title: z.string(),
+    security: z.boolean().default(false),
+    severity: z.string().nullable().default(null),
+    browser: z.string().nullable().default(null),
+    width: z.number().int().nullable().default(null),
+    steps: z.array(z.string()).default([]),
+    observed: optionalText,
+    expected: optionalText,
+    files: z.array(fileName).default([]),
+    acceptanceCriteria: z.array(z.string()).default([]),
+    published: z.string().default('pending'),
+    reference: z.string().nullable().default(null),
+  })
+  .transform((f) => ({ ...f }));
+const suggestionSchema = z
+  .object({
+    title: z.string(),
+    rationale: optionalText,
+    files: z.array(fileName).default([]),
+    published: z.string().default('pending'),
+    reference: z.string().nullable().default(null),
+  })
+  .transform((s) => ({ ...s }));
+export type Finding = z.output<typeof findingSchema>;
+export type Suggestion = z.output<typeof suggestionSchema>;
 const criterionSchema = z
   .object({
     criterion: z.string(),
@@ -38,6 +79,7 @@ const criterionSchema = z
 export const acceptanceSchema = z
   .object({
     id: z.string().regex(/^[A-Za-z0-9_.-]{1,100}$/),
+    role: z.string().default('acceptance'),
     repository: z.string().regex(/^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/),
     // The broker sends the issue number; an object with an optional title is tolerated too.
     issue: z.union([
@@ -59,13 +101,17 @@ export const acceptanceSchema = z
     video: fileName.nullable().default(null),
     trace: fileName.nullable().default(null),
     followUpIssue: z.number().int().nullable().default(null),
+    findings: z.array(findingSchema).default([]),
+    suggestions: z.array(suggestionSchema).default([]),
   })
   .transform((a) => ({
     id: a.id,
+    role: a.role,
     repository: a.repository,
-    issueNumber: a.issue.number,
+    // Role runs carry issue 0 and pull request 0: no task, nothing to link.
+    issueNumber: a.issue.number > 0 ? a.issue.number : null,
     issueTitle: a.issue.title,
-    pullRequest: a.pullRequest,
+    pullRequest: a.pullRequest && a.pullRequest > 0 ? a.pullRequest : null,
     outcome: a.outcome,
     status: a.status,
     startedAt: a.startedAt,
@@ -77,6 +123,8 @@ export const acceptanceSchema = z
     video: a.video ?? a.files.find((f) => /\.webm$/i.test(f)) ?? null,
     trace: a.trace ?? a.files.find((f) => /\.zip$/i.test(f)) ?? null,
     followUpIssue: a.followUpIssue,
+    findings: a.findings,
+    suggestions: a.suggestions,
   }));
 export const acceptancesSchema = z.union([
   z.array(acceptanceSchema),
@@ -89,10 +137,37 @@ export const acceptanceDays = 14;
 
 /** Names the monitor may serve for an acceptance: only those the broker listed. */
 export function acceptanceFiles(a: Acceptance): string[] {
-  const names = [...a.files, ...a.criteria.flatMap((c) => c.files)];
+  const names = [
+    ...a.files,
+    ...a.criteria.flatMap((c) => c.files),
+    ...a.findings.flatMap((f) => f.files),
+    ...a.suggestions.flatMap((s) => s.files),
+  ];
   if (a.video) names.push(a.video);
   if (a.trace) names.push(a.trace);
   return [...new Set(names)];
+}
+/** Title of a run: the task for an acceptance, the role for a role run. */
+export function runTitle(a: {
+  role: string;
+  repository: string;
+  issueNumber: number | null;
+}): string {
+  if (a.issueNumber !== null) return `${a.repository}#${a.issueNumber}`;
+  return `${a.repository} · ${roleLabels[a.role] ?? a.role}`;
+}
+/** Splits a model's summary into paragraphs and list items instead of one block of text. */
+export function textBlocks(text: string): { kind: 'p' | 'li'; text: string }[] {
+  return text
+    .split(/\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const item = /^(?:[-*•]|\d+[.)])\s+(.*)$/.exec(line);
+      return item?.[1]
+        ? { kind: 'li' as const, text: item[1] }
+        : { kind: 'p' as const, text: line };
+    });
 }
 export const isImage = (name: string) => /\.(png|jpe?g|webp)$/i.test(name);
 const contentTypes: Record<string, string> = {
