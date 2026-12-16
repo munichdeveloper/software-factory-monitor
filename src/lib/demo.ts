@@ -1099,6 +1099,9 @@ export function demoAcceptances(now = new Date()): Acceptance[] {
       followUpIssue: null,
       findings: [],
       suggestions: [],
+      documentId: null,
+      deviations: [],
+      outline: [],
     },
     {
       id: 'demo-2',
@@ -1120,6 +1123,9 @@ export function demoAcceptances(now = new Date()): Acceptance[] {
       followUpIssue: 77,
       findings: [],
       suggestions: [],
+      documentId: null,
+      deviations: [],
+      outline: [],
     },
     {
       id: 'demo-3',
@@ -1141,6 +1147,9 @@ export function demoAcceptances(now = new Date()): Acceptance[] {
       followUpIssue: null,
       findings: [],
       suggestions: [],
+      documentId: null,
+      deviations: [],
+      outline: [],
     },
     {
       id: 'demo-4',
@@ -1178,6 +1187,9 @@ export function demoAcceptances(now = new Date()): Acceptance[] {
         },
       ],
       suggestions: [],
+      documentId: null,
+      deviations: [],
+      outline: [],
     },
   ];
 }

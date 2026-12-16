@@ -314,3 +314,86 @@ describe('role runs (bug hunt, UI review)', () => {
     expect(html).not.toContain('Kriterien');
   });
 });
+
+describe('doc-check runs', () => {
+  const base = {
+    role: 'doc-check',
+    repository: 'o/r',
+    issue: 0,
+    pullRequest: 0,
+    startedAt: '2026-12-01T10:00:00Z',
+    costUsd: 0.25,
+  };
+  const runs = [
+    { ...base, id: 'd1', document: 'architecture', status: 'up-to-date', summary: 'Alles passt' },
+    {
+      ...base,
+      id: 'd2',
+      document: { id: 'api' },
+      status: 'drift',
+      followUpIssue: 12,
+      unknownField: 1,
+      deviations: [
+        {
+          title: 'Falscher Pfad',
+          codeLocation: 'src/a.ts:3',
+          docLocation: 'README.md#api',
+          observed: 'GET /v2',
+          expected: 'GET /v1',
+        },
+        {},
+      ],
+    },
+    {
+      ...base,
+      id: 'd3',
+      documentId: 'ops',
+      status: 'missing',
+      outline: ['Betrieb', 'Backup'],
+    },
+  ];
+  const loaded = { acceptances: acceptancesSchema.parse(runs), error: null };
+  const filter = { repository: null, outcome: null };
+
+  it('lists runs with title, status, count and issue link, never #0', () => {
+    const html = renderToStaticMarkup(
+      createElement(AcceptanceBoard, { loaded, filter, login: 'x' }),
+    );
+    expect(html).toContain('Doku-Prüfung: architecture');
+    expect(html).toContain('Doku-Prüfung: api');
+    expect(html).toContain('Doku-Prüfung: ops');
+    expect(html).toContain('aktuell');
+    expect(html).toContain('Abweichungen');
+    expect(html).toContain('fehlt');
+    expect(html).toContain('2 Abweichungen');
+    expect(html).toContain('/o/r/issues/12');
+    expect(html).not.toContain('#0');
+  });
+
+  it('shows deviations and the outline on the detail page without failing on gaps', () => {
+    const detail = (id: string) =>
+      renderToStaticMarkup(createElement(AcceptanceDetail, { loaded, id, login: 'x' }));
+    const drift = detail('d2');
+    for (const t of ['Falscher Pfad', 'src/a.ts:3', 'README.md#api', 'GET /v2', 'GET /v1'])
+      expect(drift).toContain(t);
+    expect(detail('d1')).toContain('Alles passt');
+    const missing = detail('d3');
+    expect(missing).toContain('Vorgeschlagene Gliederung');
+    expect(missing).toContain('Backup');
+    expect(missing).not.toContain('#0');
+  });
+
+  it('tolerates a run with neither document nor deviations', () => {
+    const [a] = acceptancesSchema.parse([{ ...base, id: 'd4', status: 'missing' }]);
+    expect(a?.deviations).toEqual([]);
+    expect(
+      renderToStaticMarkup(
+        createElement(AcceptanceDetail, {
+          loaded: { acceptances: [a!], error: null },
+          id: 'd4',
+          login: 'x',
+        }),
+      ),
+    ).toContain('Doku-Prüfung');
+  });
+});

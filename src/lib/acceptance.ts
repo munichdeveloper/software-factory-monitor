@@ -27,6 +27,13 @@ export const roleLabels: Record<string, string> = {
   acceptance: 'Abnahme',
   'bug-hunt': 'Fehlersuche',
   'ui-review': 'UI-Prüfung',
+  'doc-check': 'Doku-Prüfung',
+};
+/** Status of a doc-check run (software-factory#804): current, drifted or no document yet. */
+export const docStatusLabels: Record<string, string> = {
+  'up-to-date': 'aktuell',
+  drift: 'Abweichungen',
+  missing: 'fehlt',
 };
 /** What became of a finding or suggestion; security findings never become a public issue. */
 export const publishedLabels: Record<string, string> = {
@@ -61,6 +68,50 @@ const suggestionSchema = z
     reference: z.string().nullable().default(null),
   })
   .transform((s) => ({ ...s }));
+const looseText = z
+  .unknown()
+  .transform((v) => (typeof v === 'string' && v.trim() ? v : null))
+  .default(null);
+const firstText = (...values: (string | null)[]) => values.find((v) => v !== null) ?? null;
+/** One deviation of a doc-check run; the broker's field names are read tolerantly, all but the title may be absent. */
+const deviationSchema = z
+  .object({
+    title: looseText,
+    codeLocation: looseText,
+    code: looseText,
+    docLocation: looseText,
+    documentLocation: looseText,
+    doc: looseText,
+    observed: looseText,
+    expected: looseText,
+  })
+  .transform((d) => ({
+    title: d.title ?? 'Abweichung',
+    codeLocation: firstText(d.codeLocation, d.code),
+    docLocation: firstText(d.docLocation, d.documentLocation, d.doc),
+    observed: d.observed,
+    expected: d.expected,
+  }));
+export type Deviation = z.output<typeof deviationSchema>;
+/** Proposed outline of a missing document: a list of headings or one text. */
+const outlineSchema = z
+  .unknown()
+  .transform((v): string[] => {
+    if (typeof v === 'string')
+      return v
+        .split(/\n+/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+    if (Array.isArray(v))
+      return v.flatMap((item) => {
+        if (typeof item === 'string') return item.trim() ? [item.trim()] : [];
+        if (item && typeof item === 'object' && 'title' in item && typeof item.title === 'string')
+          return [item.title];
+        return [];
+      });
+    return [];
+  })
+  .default([]);
 export type Finding = z.output<typeof findingSchema>;
 export type Suggestion = z.output<typeof suggestionSchema>;
 const criterionSchema = z
@@ -103,6 +154,11 @@ export const acceptanceSchema = z
     followUpIssue: z.number().int().nullable().default(null),
     findings: z.array(findingSchema).default([]),
     suggestions: z.array(suggestionSchema).default([]),
+    document: z.unknown().default(null),
+    documentId: looseText,
+    deviations: z.array(deviationSchema).nullable().default(null),
+    outline: outlineSchema,
+    proposedOutline: outlineSchema,
   })
   .transform((a) => ({
     id: a.id,
@@ -125,6 +181,18 @@ export const acceptanceSchema = z
     followUpIssue: a.followUpIssue,
     findings: a.findings,
     suggestions: a.suggestions,
+    documentId: firstText(
+      a.documentId,
+      typeof a.document === 'string' && a.document ? a.document : null,
+      a.document &&
+        typeof a.document === 'object' &&
+        'id' in a.document &&
+        typeof a.document.id === 'string'
+        ? a.document.id
+        : null,
+    ),
+    deviations: a.deviations ?? [],
+    outline: a.outline.length > 0 ? a.outline : a.proposedOutline,
   }));
 export const acceptancesSchema = z.union([
   z.array(acceptanceSchema),
@@ -152,7 +220,9 @@ export function runTitle(a: {
   role: string;
   repository: string;
   issueNumber: number | null;
+  documentId?: string | null;
 }): string {
+  if (a.role === 'doc-check') return `Doku-Prüfung: ${a.documentId ?? 'unbekannt'}`;
   if (a.issueNumber !== null) return `${a.repository}#${a.issueNumber}`;
   return `${a.repository} · ${roleLabels[a.role] ?? a.role}`;
 }
