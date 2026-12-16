@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { MainNav } from '@/components/main-nav';
 import {
+  docStatusLabels,
   fileHref,
   isImage,
   outcomeLabels,
@@ -11,6 +12,7 @@ import {
   statusLabels,
   textBlocks,
   type Acceptance,
+  type Deviation,
   type Finding,
   type Outcome,
   type Suggestion,
@@ -66,6 +68,48 @@ function Header({ title, login, sub }: { title: string; login: string; sub?: str
   );
 }
 
+const isDocCheck = (a: Acceptance) => a.role === 'doc-check';
+const docBadgeClass: Record<string, string> = {
+  'up-to-date': 'active',
+  drift: 'stuck',
+  missing: 'person',
+};
+const DocStatusBadge = ({ status }: { status: string | null }) => (
+  <span className={`badge ${docBadgeClass[status ?? ''] ?? ''}`}>
+    {docStatusLabels[status ?? ''] ?? status ?? 'offen'}
+  </span>
+);
+function deviationCount(a: Acceptance): string {
+  const n = a.deviations.length;
+  return n === 1 ? '1 Abweichung' : `${n} Abweichungen`;
+}
+function DeviationItem({ deviation: d }: { deviation: Deviation }) {
+  return (
+    <li>
+      <strong>{d.title}</strong>
+      {d.codeLocation && (
+        <span className="muted">
+          <em>Code:</em> {d.codeLocation}
+        </span>
+      )}
+      {d.docLocation && (
+        <span className="muted">
+          <em>Dokument:</em> {d.docLocation}
+        </span>
+      )}
+      {d.observed && (
+        <span>
+          <em>Beobachtet:</em> {d.observed}
+        </span>
+      )}
+      {d.expected && (
+        <span>
+          <em>Erwartet:</em> {d.expected}
+        </span>
+      )}
+    </li>
+  );
+}
 function findingCount(a: Acceptance): string {
   const n = a.findings.length;
   return n === 1 ? '1 Fund' : `${n} Funde`;
@@ -260,7 +304,11 @@ export function AcceptanceBoard({
               {rows.map((a) => (
                 <li key={a.id}>
                   <span>
-                    <OutcomeBadge outcome={a.outcome} status={a.status} />{' '}
+                    {isDocCheck(a) ? (
+                      <DocStatusBadge status={a.status} />
+                    ) : (
+                      <OutcomeBadge outcome={a.outcome} status={a.status} />
+                    )}{' '}
                     <Link href={`/abnahmen/${encodeURIComponent(a.id)}`}>
                       {runTitle(a)}
                       {a.issueNumber !== null && a.issueTitle ? ` ${a.issueTitle}` : ''}
@@ -277,14 +325,14 @@ export function AcceptanceBoard({
                         </a>
                       </>
                     ) : (
-                      <> · {findingCount(a)}</>
+                      <> · {isDocCheck(a) ? deviationCount(a) : findingCount(a)}</>
                     )}
                     {a.followUpIssue !== null && (
                       <>
                         {' '}
                         ·{' '}
                         <a href={issueUrl(a.repository, a.followUpIssue)} rel="noreferrer">
-                          Folge-Issue #{a.followUpIssue}
+                          {isDocCheck(a) ? 'Doku-Issue' : 'Folge-Issue'} #{a.followUpIssue}
                         </a>
                       </>
                     )}
@@ -315,7 +363,9 @@ export function AcceptanceDetail({
           a
             ? a.issueNumber !== null
               ? `Abnahme ${runTitle(a)}`
-              : `${roleLabels[a.role] ?? a.role} ${a.repository}`
+              : isDocCheck(a)
+                ? `${runTitle(a)} · ${a.repository}`
+                : `${roleLabels[a.role] ?? a.role} ${a.repository}`
             : 'Abnahme'
         }
         login={login}
@@ -334,7 +384,12 @@ export function AcceptanceDetail({
         <>
           <section className="panel">
             <p>
-              <OutcomeBadge outcome={a.outcome} status={a.status} /> · {cost(a.costUsd)}
+              {isDocCheck(a) ? (
+                <DocStatusBadge status={a.status} />
+              ) : (
+                <OutcomeBadge outcome={a.outcome} status={a.status} />
+              )}{' '}
+              · {cost(a.costUsd)}
               {a.issueNumber !== null && (
                 <>
                   {' '}
@@ -361,14 +416,48 @@ export function AcceptanceDetail({
                   {' '}
                   ·{' '}
                   <a href={issueUrl(a.repository, a.followUpIssue)} rel="noreferrer">
-                    Folge-Issue #{a.followUpIssue}
+                    {isDocCheck(a) ? 'Doku-Issue' : 'Folge-Issue'} #{a.followUpIssue}
                   </a>
                 </>
               )}
             </p>
             {a.summary && <Text text={a.summary} />}
           </section>
-          {a.role !== 'acceptance' && (
+          {isDocCheck(a) && (
+            <section className="panel">
+              <header>
+                <h2>Abweichungen</h2>
+              </header>
+              {a.deviations.length === 0 ? (
+                <p className="muted">
+                  {a.status === 'missing' ? 'Das Dokument fehlt.' : 'Keine Abweichungen.'}
+                </p>
+              ) : (
+                <ul className="incident-list">
+                  {a.deviations.map((d, i) => (
+                    <DeviationItem key={i} deviation={d} />
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+          {isDocCheck(a) && a.status === 'missing' && (
+            <section className="panel">
+              <header>
+                <h2>Vorgeschlagene Gliederung</h2>
+              </header>
+              {a.outline.length === 0 ? (
+                <p className="muted">Keine Gliederung vorgeschlagen.</p>
+              ) : (
+                <ol>
+                  {a.outline.map((h, i) => (
+                    <li key={i}>{h}</li>
+                  ))}
+                </ol>
+              )}
+            </section>
+          )}
+          {a.role !== 'acceptance' && !isDocCheck(a) && (
             <section className="panel">
               <header>
                 <h2>Funde</h2>
