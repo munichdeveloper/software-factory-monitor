@@ -1,4 +1,5 @@
-import { demoAcceptances } from './demo';
+import { demoAcceptances, demoOpsAudit } from './demo';
+import { fetchOpsAudit, type OpsPage, type OpsQuery } from './ops';
 import { fetchAcceptances, acceptanceDays, type Acceptance } from './acceptance';
 import { fetchAnalytics, type AnalyticsView } from './analytics';
 import { demoAnalytics, demoInterventions, demoMetrics, demoQueue, demoTimeline } from './demo';
@@ -131,5 +132,19 @@ export async function loadTimeline(query: TimelineQuery): Promise<LoadedTimeline
     const code =
       error instanceof Error && /^[A-Z_]+$/.test(error.message) ? error.message : 'RUNTIME_FAILED';
     return { view: null, error: code };
+  }
+}
+
+export type LoadedOps = { page: OpsPage; error: null } | { page: null; error: string };
+/** One page of the Ops agent's audit log, or the fixed code of why it could not be read. */
+export async function loadOps(query: OpsQuery): Promise<LoadedOps> {
+  if (demoMode()) return { page: demoOpsAudit(query), error: null };
+  try {
+    const page = await fetchOpsAudit(env().FACTORY_RUNTIME_URL, env().FACTORY_MONITOR_TOKEN, query);
+    return { page, error: null };
+  } catch (error) {
+    const code =
+      error instanceof Error && /^[A-Z_]+$/.test(error.message) ? error.message : 'RUNTIME_FAILED';
+    return { page: null, error: code };
   }
 }

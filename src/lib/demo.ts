@@ -4,6 +4,7 @@ import type { MetricsItem, MetricsView, RouterCase, RouterGroup } from './metric
 import type { Bucket } from './interventions';
 import type { Acceptance } from './acceptance';
 import type { LoadedInterventions } from './load';
+import type { OpsEntry, OpsPage, OpsQuery } from './ops';
 import type { Timeline, TimelineBar, TimelineQuery } from './timeline';
 
 /** Sample data for MONITOR_DEMO=1 (development only) and tests. */
@@ -1296,4 +1297,105 @@ export function demoTimeline(query: TimelineQuery, now = new Date()): Timeline {
     truncated: false,
     requests: 18,
   };
+}
+
+/** Sample Ops agent audit log (one entry of every action kind) for MONITOR_DEMO=1 and tests. */
+export function demoOpsAudit(
+  query: Pick<OpsQuery, 'days' | 'repository' | 'issue' | 'action' | 'before'>,
+  now = new Date(),
+): OpsPage {
+  const repo = 'munichdeveloper/demo-shop';
+  const sha = (c: string) => c.repeat(40).slice(0, 40);
+  const at = (minutes: number) => new Date(now.getTime() - minutes * 60000).toISOString();
+  const e = (
+    n: number,
+    minutes: number,
+    action: string,
+    issueNumber: number | null,
+    prNumber: number | null,
+    summary: string,
+    details: Record<string, unknown> | null,
+    extra: Partial<OpsEntry> = {},
+  ): OpsEntry => ({
+    id: String(100 - n),
+    occurredAt: at(minutes),
+    repository: repo,
+    issueNumber,
+    prNumber,
+    action,
+    summary,
+    details,
+    stuckKey: issueNumber ? `${repo}#${issueNumber}:ci-red` : null,
+    executionId: null,
+    ...extra,
+  });
+  const stuck = {
+    stuckKind: 'ci-red',
+    reasons: ['CI seit 3 Stunden rot', 'Kein neuer Commit seit dem letzten Lauf'],
+    contextSources: ['PR-Kommentare', 'CI-Log', 'Issue-Text'],
+    headSha: sha('a'),
+    baseSha: sha('b'),
+  };
+  const all: OpsEntry[] = [
+    e(
+      1,
+      5,
+      'ops-run-result',
+      41,
+      57,
+      'Ops-Lauf abgeschlossen: Test repariert',
+      {
+        status: 'success',
+        summary: 'Der fehlgeschlagene Test wurde angepasst. <b>Keine</b> weiteren Änderungen.',
+        newHeadSha: sha('c'),
+        changedFiles: ['src/cart/total.ts', 'tests/cart.test.ts'],
+        branch: 'factory/issue-41',
+        oldPrNumber: 57,
+        durationMs: 184000,
+        model: 'claude-sonnet-5-5',
+        costUsd: 0.4231,
+      },
+      { executionId: 'exec-demo-1' },
+    ),
+    e(2, 12, 'ops-run-ordered', 41, 57, 'Ops-Lauf für PR #57 beauftragt', stuck, {
+      executionId: 'exec-demo-1',
+    }),
+    e(3, 90, 'ops-rework-ordered', 38, 52, 'Nacharbeit nach Review-Kommentaren beauftragt', stuck),
+    e(4, 130, 'order-failed', 38, 52, 'Auftrag konnte nicht erteilt werden', {
+      ...stuck,
+      error: 'Broker lehnte den Auftrag ab (Limit erreicht)',
+    }),
+    e(5, 200, 'conflict-run', 35, 49, 'Merge-Konflikt mit main aufgelöst', {
+      ...stuck,
+      stuckKind: 'merge-conflict',
+      reasons: ['Konflikt in package.json'],
+    }),
+    e(6, 300, 'dead-end', 33, null, 'Kein Weiterkommen: Anforderung widersprüchlich', {
+      ...stuck,
+      stuckKind: 'unclear-task',
+      reasons: ['Zwei Abnahmekriterien widersprechen sich'],
+    }),
+    e(7, 420, 'issue-created', 60, null, 'Issue „Retry-Logik für Export“ angelegt', {
+      title: 'Retry-Logik für Export',
+      labels: ['ops', 'bug'],
+    }),
+    e(8, 500, 'issue-updated', 60, null, 'Issue-Text ergänzt', { changed: 'body' }),
+    e(9, 600, 'issue-commented', 33, null, 'Rückfrage im Issue gestellt', {
+      comment: 'Welches der beiden Kriterien gilt?',
+    }),
+    e(10, 1500, 'issue-closed', 29, null, 'Issue geschlossen: bereits umgesetzt', {
+      reason: 'duplicate',
+    }),
+    e(11, 2000, 'collective-issue', null, null, 'Sammel-Issue für 3 Hänger aktualisiert', {
+      stuckKeys: ['a', 'b', 'c'],
+    }),
+  ];
+  const cutoff = now.getTime() - query.days * 86400000;
+  const entries = all
+    .filter((x) => Date.parse(x.occurredAt) >= cutoff)
+    .filter((x) => !query.repository || x.repository === query.repository)
+    .filter((x) => !query.issue || x.issueNumber === query.issue)
+    .filter((x) => !query.action || x.action === query.action)
+    .filter((x) => !query.before || Date.parse(x.occurredAt) < Date.parse(query.before));
+  return { entries, nextBefore: null };
 }
