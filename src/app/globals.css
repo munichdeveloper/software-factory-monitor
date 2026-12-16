@@ -1144,3 +1144,16 @@ button.primary {
 .axis-switch {
   margin: 1rem 0 0.5rem;
 }
+.text-blocks p {
+  margin: 0 0 0.4rem;
+}
+.text-blocks ul,
+.incident-list li ol {
+  margin: 0.2rem 0 0.4rem;
+  padding-left: 1.4rem;
+}
+.incident-list li ol li {
+  display: list-item;
+  border-bottom: none;
+  padding-bottom: 0;
+}

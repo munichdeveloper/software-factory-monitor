@@ -5,9 +5,15 @@ import {
   isImage,
   outcomeLabels,
   outcomes,
+  publishedLabels,
+  roleLabels,
+  runTitle,
   statusLabels,
+  textBlocks,
   type Acceptance,
+  type Finding,
   type Outcome,
+  type Suggestion,
 } from '@/lib/acceptance';
 import { errorLabels } from '@/lib/labels';
 import type { LoadedAcceptances } from '@/lib/load';
@@ -57,6 +63,135 @@ function Header({ title, login, sub }: { title: string; login: string; sub?: str
         </form>
       </div>
     </header>
+  );
+}
+
+function findingCount(a: Acceptance): string {
+  const n = a.findings.length;
+  return n === 1 ? '1 Fund' : `${n} Funde`;
+}
+/** A model's text as paragraphs and a list instead of one block. */
+function Text({ text }: { text: string }) {
+  // Consecutive list items form one list; everything else is a paragraph.
+  const groups: { kind: 'p' | 'li'; texts: string[] }[] = [];
+  for (const block of textBlocks(text)) {
+    const last = groups.at(-1);
+    if (block.kind === 'li' && last?.kind === 'li') last.texts.push(block.text);
+    else groups.push({ kind: block.kind, texts: [block.text] });
+  }
+  return (
+    <div className="text-blocks">
+      {groups.map((g, i) =>
+        g.kind === 'p' ? (
+          <p key={i}>{g.texts[0]}</p>
+        ) : (
+          <ul key={i}>
+            {g.texts.map((t, j) => (
+              <li key={j}>{t}</li>
+            ))}
+          </ul>
+        ),
+      )}
+    </div>
+  );
+}
+function Published({
+  repository,
+  published,
+  reference,
+}: {
+  repository: string;
+  published: string;
+  reference: string | null;
+}) {
+  if (published === 'issue' && reference && /^\d+$/.test(reference))
+    return (
+      <a href={issueUrl(repository, Number(reference))} rel="noreferrer">
+        Issue #{reference}
+      </a>
+    );
+  if (published === 'advisory' && reference)
+    return (
+      <a
+        href={`https://github.com/${repository}/security/advisories/${encodeURIComponent(reference)}`}
+        rel="noreferrer"
+      >
+        {publishedLabels.advisory}
+      </a>
+    );
+  return <span>{publishedLabels[published] ?? published}</span>;
+}
+function Shots({ id, files }: { id: string; files: string[] }) {
+  const images = files.filter(isImage);
+  if (images.length === 0) return null;
+  return (
+    <span className="shots">
+      {images.map((f) => (
+        <a key={f} href={fileHref(id, f)} target="_blank" rel="noreferrer">
+          <img src={fileHref(id, f)} alt={`Screenshot ${f}`} loading="lazy" />
+        </a>
+      ))}
+    </span>
+  );
+}
+function FindingItem({
+  id,
+  repository,
+  finding: f,
+}: {
+  id: string;
+  repository: string;
+  finding: Finding;
+}) {
+  return (
+    <li>
+      <strong>
+        {f.title} {f.severity && <span className="badge">{f.severity}</span>}{' '}
+        {f.security && <span className="badge stuck">Sicherheit</span>}
+      </strong>
+      <span className="muted">
+        <Published repository={repository} published={f.published} reference={f.reference} />
+        {f.browser && ` · ${f.browser}${f.width ? `, ${f.width} px` : ''}`}
+      </span>
+      {f.steps.length > 0 && (
+        <ol>
+          {f.steps.map((s, i) => (
+            <li key={i}>{s.replace(/^\d+[.)]\s*/, '')}</li>
+          ))}
+        </ol>
+      )}
+      {f.observed && (
+        <span>
+          <em>Beobachtet:</em> {f.observed}
+        </span>
+      )}
+      {f.expected && (
+        <span>
+          <em>Erwartet:</em> {f.expected}
+        </span>
+      )}
+      <Shots id={id} files={f.files} />
+    </li>
+  );
+}
+function SuggestionItem({
+  id,
+  repository,
+  suggestion: s,
+}: {
+  id: string;
+  repository: string;
+  suggestion: Suggestion;
+}) {
+  return (
+    <li>
+      <strong>{s.title}</strong>
+      <span className="muted">
+        <Published repository={repository} published={s.published} reference={s.reference} />
+      </span>
+      {s.rationale && <span>{s.rationale}</span>}
+      <Shots id={id} files={s.files} />
+    </li>
   );
 }
 
@@ -127,15 +262,23 @@ export function AcceptanceBoard({
                   <span>
                     <OutcomeBadge outcome={a.outcome} status={a.status} />{' '}
                     <Link href={`/abnahmen/${encodeURIComponent(a.id)}`}>
-                      {a.repository}#{a.issueNumber}
-                      {a.issueTitle ? ` ${a.issueTitle}` : ''}
+                      {runTitle(a)}
+                      {a.issueNumber !== null && a.issueTitle ? ` ${a.issueTitle}` : ''}
                     </Link>
                   </span>
                   <span className="muted">
-                    {clock(a.startedAt)} · {cost(a.costUsd)} ·{' '}
-                    <a href={issueUrl(a.repository, a.issueNumber)} rel="noreferrer">
-                      Issue auf GitHub
-                    </a>
+                    {clock(a.startedAt)} · {cost(a.costUsd)}
+                    {a.issueNumber !== null ? (
+                      <>
+                        {' '}
+                        ·{' '}
+                        <a href={issueUrl(a.repository, a.issueNumber)} rel="noreferrer">
+                          Issue auf GitHub
+                        </a>
+                      </>
+                    ) : (
+                      <> · {findingCount(a)}</>
+                    )}
                     {a.followUpIssue !== null && (
                       <>
                         {' '}
@@ -168,9 +311,19 @@ export function AcceptanceDetail({
   return (
     <main className="board">
       <Header
-        title={a ? `Abnahme ${a.repository}#${a.issueNumber}` : 'Abnahme'}
+        title={
+          a
+            ? a.issueNumber !== null
+              ? `Abnahme ${runTitle(a)}`
+              : `${roleLabels[a.role] ?? a.role} ${a.repository}`
+            : 'Abnahme'
+        }
         login={login}
-        sub={a ? `${a.issueTitle ? `${a.issueTitle} · ` : ''}${clock(a.startedAt)}` : ''}
+        sub={
+          a
+            ? `${a.issueNumber !== null && a.issueTitle ? `${a.issueTitle} · ` : ''}${clock(a.startedAt)}`
+            : ''
+        }
       />
       <p>
         <Link href="/abnahmen">← Alle Abnahmen</Link>
@@ -181,10 +334,16 @@ export function AcceptanceDetail({
         <>
           <section className="panel">
             <p>
-              <OutcomeBadge outcome={a.outcome} status={a.status} /> · {cost(a.costUsd)} ·{' '}
-              <a href={issueUrl(a.repository, a.issueNumber)} rel="noreferrer">
-                Issue #{a.issueNumber}
-              </a>
+              <OutcomeBadge outcome={a.outcome} status={a.status} /> · {cost(a.costUsd)}
+              {a.issueNumber !== null && (
+                <>
+                  {' '}
+                  ·{' '}
+                  <a href={issueUrl(a.repository, a.issueNumber)} rel="noreferrer">
+                    Issue #{a.issueNumber}
+                  </a>
+                </>
+              )}
               {a.pullRequest !== null && (
                 <>
                   {' '}
@@ -207,34 +366,64 @@ export function AcceptanceDetail({
                 </>
               )}
             </p>
-            {a.summary && <p>{a.summary}</p>}
+            {a.summary && <Text text={a.summary} />}
           </section>
-          <section className="panel">
-            <header>
-              <h2>Kriterien</h2>
-            </header>
-            {a.criteria.length === 0 ? (
-              <p className="muted">Keine Kriterien erfasst.</p>
-            ) : (
+          {a.role !== 'acceptance' && (
+            <section className="panel">
+              <header>
+                <h2>Funde</h2>
+              </header>
+              {a.findings.length === 0 ? (
+                <p className="muted">Keine Funde.</p>
+              ) : (
+                <ul className="incident-list">
+                  {a.findings.map((f, i) => (
+                    <FindingItem key={i} id={a.id} repository={a.repository} finding={f} />
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+          {a.suggestions.length > 0 && (
+            <section className="panel">
+              <header>
+                <h2>Gestaltungsvorschläge</h2>
+              </header>
               <ul className="incident-list">
-                {a.criteria.map((c, i) => (
-                  <li key={i}>
-                    <strong>
-                      {c.criterion} <OutcomeBadge outcome={c.result} />
-                    </strong>
-                    {c.observed && <span>{c.observed}</span>}
-                    <span className="shots">
-                      {c.files.filter(isImage).map((f) => (
-                        <a key={f} href={fileHref(a.id, f)} target="_blank" rel="noreferrer">
-                          <img src={fileHref(a.id, f)} alt={`Screenshot ${f}`} loading="lazy" />
-                        </a>
-                      ))}
-                    </span>
-                  </li>
+                {a.suggestions.map((s, i) => (
+                  <SuggestionItem key={i} id={a.id} repository={a.repository} suggestion={s} />
                 ))}
               </ul>
-            )}
-          </section>
+            </section>
+          )}
+          {(a.role === 'acceptance' || a.criteria.length > 0) && (
+            <section className="panel">
+              <header>
+                <h2>Kriterien</h2>
+              </header>
+              {a.criteria.length === 0 ? (
+                <p className="muted">Keine Kriterien erfasst.</p>
+              ) : (
+                <ul className="incident-list">
+                  {a.criteria.map((c, i) => (
+                    <li key={i}>
+                      <strong>
+                        {c.criterion} <OutcomeBadge outcome={c.result} />
+                      </strong>
+                      {c.observed && <span>{c.observed}</span>}
+                      <span className="shots">
+                        {c.files.filter(isImage).map((f) => (
+                          <a key={f} href={fileHref(a.id, f)} target="_blank" rel="noreferrer">
+                            <img src={fileHref(a.id, f)} alt={`Screenshot ${f}`} loading="lazy" />
+                          </a>
+                        ))}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
           {(a.video || a.trace) && (
             <section className="panel">
               <header>

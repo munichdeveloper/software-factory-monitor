@@ -228,3 +228,89 @@ describe('acceptance pages', () => {
     expect(html).toContain('trace.zip');
   });
 });
+
+describe('role runs (bug hunt, UI review)', () => {
+  const hunt = {
+    id: '20261216-1120548532-fehlersuche-8d784285',
+    role: 'bug-hunt',
+    repository: 'o/r',
+    issue: 0,
+    pullRequest: 0,
+    status: 'completed',
+    outcome: null,
+    startedAt: '2026-12-16T05:00:00Z',
+    finishedAt: '2026-12-16T05:05:00Z',
+    costUsd: 2,
+    summary: 'Zwei Funde.\n- Erster Fund\n- Zweiter Fund\nSchluss.',
+    criteria: [],
+    files: ['a.png'],
+    followUpIssue: null,
+    findings: [
+      {
+        title: 'Workflows leer statt Fehler',
+        security: false,
+        severity: 'low',
+        steps: ['1. Anmelden.', '2. Reiter öffnen.'],
+        observed: 'Leer',
+        expected: 'Fehler',
+        files: ['a.png'],
+        acceptanceCriteria: ['x'],
+        published: 'issue',
+        reference: '277',
+      },
+      {
+        title: 'Sitzung bleibt gültig',
+        security: true,
+        severity: 'high',
+        steps: [],
+        observed: 'o',
+        expected: 'e',
+        files: [],
+        acceptanceCriteria: [],
+        published: 'monitor',
+      },
+    ],
+  };
+  const parsed = acceptancesSchema.parse([hunt]);
+  const run = parsed[0]!;
+
+  it('has no task: no issue 0, no pull request 0', () => {
+    expect(run.role).toBe('bug-hunt');
+    expect(run.issueNumber).toBeNull();
+    expect(run.pullRequest).toBeNull();
+    expect(run.findings).toHaveLength(2);
+    expect(acceptanceFiles(run)).toContain('a.png');
+  });
+
+  it('lists the run by its role and the number of findings', () => {
+    const html = renderToStaticMarkup(
+      createElement(AcceptanceBoard, {
+        loaded: { acceptances: parsed, error: null },
+        filter: { repository: null, outcome: null },
+        login: 'j',
+      }),
+    );
+    expect(html).toContain('o/r · Fehlersuche');
+    expect(html).toContain('2 Funde');
+    expect(html).not.toContain('issues/0');
+    expect(html).not.toContain('#0');
+  });
+
+  it('shows the findings with their issue, steps and a readable summary', () => {
+    const html = renderToStaticMarkup(
+      createElement(AcceptanceDetail, {
+        loaded: { acceptances: parsed, error: null },
+        id: hunt.id,
+        login: 'j',
+      }),
+    );
+    expect(html).toContain('Fehlersuche o/r');
+    expect(html).toContain('https://github.com/o/r/issues/277');
+    expect(html).toContain('<li>Anmelden.</li>');
+    expect(html).toContain('nur hier im Monitor');
+    expect(html).toContain('<li>Erster Fund</li><li>Zweiter Fund</li>');
+    expect(html).not.toContain('issues/0');
+    expect(html).not.toContain('PR #0');
+    expect(html).not.toContain('Kriterien');
+  });
+});
