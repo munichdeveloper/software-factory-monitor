@@ -7,6 +7,7 @@ const views = [
   { id: 'metrics', href: '/metrics', label: 'Metriken' },
   { id: 'acceptance', href: '/abnahmen', label: 'Abnahmen' },
   { id: 'timeline', href: '/timeline', label: 'Zeitleiste' },
+  { id: 'ops', href: '/ops', label: 'Ops-Agent' },
 ] as const;
 
 export type View = (typeof views)[number]['id'];
