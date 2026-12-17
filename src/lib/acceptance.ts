@@ -28,7 +28,40 @@ export const roleLabels: Record<string, string> = {
   'bug-hunt': 'Fehlersuche',
   'ui-review': 'UI-Prüfung',
   'doc-check': 'Doku-Prüfung',
+  pentest: 'Pentest',
 };
+/** Test areas of a pentest run (software-factory#822) in German; unknown areas are shown as sent. */
+export const coverageAreaLabels: Record<string, string> = {
+  authentication: 'Authentifizierung',
+  session: 'Sitzungsverwaltung',
+  'access-control': 'Zugriffskontrolle',
+  authorization: 'Autorisierung',
+  injection: 'Injection',
+  xss: 'Cross-Site-Scripting',
+  csrf: 'Cross-Site-Request-Forgery',
+  'input-validation': 'Eingabevalidierung',
+  cryptography: 'Kryptografie',
+  configuration: 'Konfiguration',
+  'secrets-management': 'Geheimnisverwaltung',
+  dependencies: 'Abhängigkeiten',
+  'file-upload': 'Datei-Upload',
+  'rate-limiting': 'Ratenbegrenzung',
+  'information-disclosure': 'Informationspreisgabe',
+};
+/** Status of one test area of a pentest run. */
+export const coverageStatusLabels: Record<string, string> = {
+  tested: 'geprüft',
+  'not-applicable': 'nicht anwendbar',
+  'not-tested': 'nicht geprüft',
+};
+const coverageSchema = z
+  .object({
+    area: z.string(),
+    status: z.string().default('not-tested'),
+    note: optionalText,
+  })
+  .transform((c) => ({ ...c }));
+export type CoverageEntry = z.output<typeof coverageSchema>;
 /** Status of a doc-check run (software-factory#804): current, drifted or no document yet. */
 export const docStatusLabels: Record<string, string> = {
   'up-to-date': 'aktuell',
@@ -57,6 +90,8 @@ const findingSchema = z
     acceptanceCriteria: z.array(z.string()).default([]),
     published: z.string().default('pending'),
     reference: z.string().nullable().default(null),
+    cwe: z.string().nullable().default(null),
+    cvss: z.string().nullable().default(null),
   })
   .transform((f) => ({ ...f }));
 const suggestionSchema = z
@@ -176,6 +211,7 @@ export const acceptanceSchema = z
     trace: fileName.nullable().default(null),
     followUpIssue: z.number().int().nullable().default(null),
     findings: z.array(findingSchema).default([]),
+    coverage: z.array(coverageSchema).default([]),
     suggestions: z.array(suggestionSchema).default([]),
     document: z.unknown().default(null),
     documentId: looseText,
@@ -203,6 +239,7 @@ export const acceptanceSchema = z
     trace: a.trace ?? a.files.find((f) => /\.zip$/i.test(f)) ?? null,
     followUpIssue: a.followUpIssue,
     findings: a.findings,
+    coverage: a.coverage,
     suggestions: a.suggestions,
     documentId: firstText(
       a.documentId,
