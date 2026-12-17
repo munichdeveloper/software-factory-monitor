@@ -429,3 +429,49 @@ describe('doc-check runs', () => {
     ).toContain('Doku-Prüfung');
   });
 });
+
+describe('pentest runs', () => {
+  const base = {
+    id: 'p1',
+    role: 'pentest',
+    repository: 'o/r',
+    issue: 0,
+    startedAt: '2026-12-01T10:00:00Z',
+  };
+  it('reads coverage, cwe and cvss, and defaults them when absent', () => {
+    const withCoverage = acceptancesSchema.parse([
+      {
+        ...base,
+        findings: [{ title: 'F', cwe: 'CWE-307', cvss: 'CVSS:3.1/AV:N' }],
+        coverage: [{ area: 'session', status: 'tested', note: 'ok' }],
+      },
+    ]);
+    expect(withCoverage[0]?.coverage).toEqual([{ area: 'session', status: 'tested', note: 'ok' }]);
+    expect(withCoverage[0]?.findings[0]).toMatchObject({ cwe: 'CWE-307', cvss: 'CVSS:3.1/AV:N' });
+    const without = acceptancesSchema.parse([{ ...base, findings: [{ title: 'F' }] }]);
+    expect(without[0]?.coverage).toEqual([]);
+    expect(without[0]?.findings[0]).toMatchObject({ cwe: null, cvss: null });
+  });
+  it('shows title, coverage table and finding details', () => {
+    const loaded = { acceptances: demoAcceptances(new Date('2026-12-08T12:00:00Z')), error: null };
+    const html = renderToStaticMarkup(
+      createElement(AcceptanceDetail, { loaded, id: 'demo-5', login: 'me' }),
+    );
+    expect(html).toContain('Pentest munichdeveloper/controla');
+    expect(html).toContain('Authentifizierung');
+    expect(html).toContain('geprüft');
+    expect(html).toContain('nicht anwendbar');
+    expect(html).toContain('nicht geprüft');
+    expect(html).toContain('CWE-307');
+    expect(html).toContain('CVSS:3.1/AV:N');
+    expect(html).toContain('nur hier im Monitor');
+    const list = renderToStaticMarkup(
+      createElement(AcceptanceBoard, {
+        loaded,
+        filter: { repository: null, outcome: null },
+        login: 'me',
+      }),
+    );
+    expect(list).toContain('munichdeveloper/controla · Pentest');
+  });
+});

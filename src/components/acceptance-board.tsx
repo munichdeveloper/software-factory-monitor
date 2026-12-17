@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import { MainNav } from '@/components/main-nav';
 import {
+  coverageAreaLabels,
+  coverageStatusLabels,
   docStatusLabels,
   fileHref,
   isImage,
@@ -12,6 +14,7 @@ import {
   statusLabels,
   textBlocks,
   type Acceptance,
+  type CoverageEntry,
   type Deviation,
   type Finding,
   type Outcome,
@@ -110,6 +113,37 @@ function DeviationItem({ deviation: d }: { deviation: Deviation }) {
     </li>
   );
 }
+const coverageBadgeClass: Record<string, string> = {
+  tested: 'active',
+  'not-applicable': 'person',
+  'not-tested': 'stuck',
+};
+function CoverageTable({ coverage }: { coverage: CoverageEntry[] }) {
+  return (
+    <table>
+      <thead>
+        <tr>
+          <th>Bereich</th>
+          <th>Status</th>
+          <th>Notiz</th>
+        </tr>
+      </thead>
+      <tbody>
+        {coverage.map((c, i) => (
+          <tr key={i}>
+            <td>{coverageAreaLabels[c.area] ?? c.area}</td>
+            <td>
+              <span className={`badge ${coverageBadgeClass[c.status] ?? ''}`}>
+                {coverageStatusLabels[c.status] ?? c.status}
+              </span>
+            </td>
+            <td>{c.note ?? ''}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
 function findingCount(a: Acceptance): string {
   const n = a.findings.length;
   return n === 1 ? '1 Fund' : `${n} Funde`;
@@ -197,6 +231,21 @@ function FindingItem({
         <Published repository={repository} published={f.published} reference={f.reference} />
         {f.browser && ` · ${f.browser}${f.width ? `, ${f.width} px` : ''}`}
       </span>
+      {(f.cwe || f.cvss) && (
+        <span className="muted">
+          {f.cwe && (
+            <>
+              <em>CWE:</em> {f.cwe}
+            </>
+          )}
+          {f.cwe && f.cvss && ' · '}
+          {f.cvss && (
+            <>
+              <em>CVSS:</em> {f.cvss}
+            </>
+          )}
+        </span>
+      )}
       {f.steps.length > 0 && (
         <ol>
           {f.steps.map((s, i) => (
@@ -454,6 +503,18 @@ export function AcceptanceDetail({
                     <li key={i}>{h}</li>
                   ))}
                 </ol>
+              )}
+            </section>
+          )}
+          {a.role === 'pentest' && (
+            <section className="panel">
+              <header>
+                <h2>Abdeckung</h2>
+              </header>
+              {a.coverage.length === 0 ? (
+                <p className="muted">Keine Abdeckung erfasst.</p>
+              ) : (
+                <CoverageTable coverage={a.coverage} />
               )}
             </section>
           )}
