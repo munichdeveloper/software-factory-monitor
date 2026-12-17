@@ -141,3 +141,65 @@ describe('ops run result display', () => {
     expect(html).not.toContain('<script>');
   });
 });
+
+describe('broker payload of software-factory#802', () => {
+  it('reads `at` and `itemKey` and renders the broker detail fields', async () => {
+    const body = {
+      generatedAt: '2026-12-17T00:00:00.000Z',
+      from: '2026-12-10T00:00:00.000Z',
+      nextBefore: 7,
+      entries: [
+        {
+          id: 8,
+          at: '2026-12-16T22:16:39.000Z',
+          repository: 'munichdeveloper/software-factory',
+          issueNumber: 802,
+          prNumber: 810,
+          action: 'ops-run-result',
+          summary: 'Ops-Lauf hat den PR #810 fortgesetzt veröffentlicht.',
+          itemKey: 'munichdeveloper/software-factory#802',
+          executionId: 'abc',
+          details: {
+            status: 'success',
+            runSummary: { untrusted: true, text: 'Tests repariert' },
+            newHead: '21adccc76e2962e9eb7cac70f9f9b41380fea041',
+            files: ['src/a.ts'],
+            pullRequest: {
+              mode: 'continued',
+              number: 810,
+              url: 'https://github.com/x/y/pull/810',
+              replacedNumber: null,
+            },
+            minutes: 12.5,
+            kinds: ['blocked'],
+            factoryReasons: ['rot'],
+            issue: {
+              number: 5,
+              url: 'https://github.com/munichdeveloper/software-factory/issues/5',
+              title: 'Hänger',
+            },
+          },
+        },
+      ],
+    };
+    const fetcher = (async () =>
+      new Response(JSON.stringify(body), { status: 200 })) as unknown as typeof fetch;
+    const page = await fetchOpsAudit('https://broker.example', 't', opsQuery({}), fetcher);
+    expect(page.nextBefore).toBe('7');
+    const [e] = page.entries;
+    expect(e!.occurredAt).toBe('2026-12-16T22:16:39.000Z');
+    expect(e!.stuckKey).toBe('munichdeveloper/software-factory#802');
+    const d = Object.fromEntries(opsDetails(e!).map((x) => [x.label, x.value]));
+    expect(d['Zusammenfassung des Laufs (ungeprüfter Text)']).toEqual({
+      type: 'text',
+      text: 'Tests repariert',
+    });
+    expect(d['Pull Request']).toMatchObject({ type: 'link', text: '#810 (fortgesetzt)' });
+    expect(d['Laufzeit']).toEqual({ type: 'text', text: '12 Min. 30 Sek.' });
+    expect(d['Art des Hängers']).toEqual({ type: 'list', items: ['blocked'] });
+    expect(d['sf:ops-Issue']).toMatchObject({
+      type: 'link',
+      href: 'https://github.com/munichdeveloper/software-factory/issues/5',
+    });
+  });
+});

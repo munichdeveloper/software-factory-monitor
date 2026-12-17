@@ -35,18 +35,30 @@ export const opsActionLabels: Record<string, string> = {
 export const opsActionLabel = (action: string) => opsActionLabels[action] ?? action;
 
 const nullableInt = z.number().int().nullable().default(null);
-export const opsEntrySchema = z.object({
-  id: z.union([z.string(), z.number()]).transform(String),
-  occurredAt: z.string(),
-  repository: z.string(),
-  issueNumber: nullableInt,
-  prNumber: nullableInt,
-  action: z.string(),
-  summary: z.string().nullable().default(null),
-  details: z.record(z.string(), z.unknown()).nullable().default(null),
-  stuckKey: z.string().nullable().default(null),
-  executionId: z.string().nullable().default(null),
-});
+/**
+ * The broker names the time `at` and the hang's key `itemKey` (software-factory#802); older
+ * drafts of this page used `occurredAt` and `stuckKey`. Both spellings are accepted.
+ */
+const brokerNames = (raw: unknown) => {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
+  const r = raw as Record<string, unknown>;
+  return { ...r, occurredAt: r.occurredAt ?? r.at, stuckKey: r.stuckKey ?? r.itemKey ?? null };
+};
+export const opsEntrySchema = z.preprocess(
+  brokerNames,
+  z.object({
+    id: z.union([z.string(), z.number()]).transform(String),
+    occurredAt: z.string(),
+    repository: z.string(),
+    issueNumber: nullableInt,
+    prNumber: nullableInt,
+    action: z.string(),
+    summary: z.string().nullable().default(null),
+    details: z.record(z.string(), z.unknown()).nullable().default(null),
+    stuckKey: z.string().nullable().default(null),
+    executionId: z.string().nullable().default(null),
+  }),
+);
 export type OpsEntry = z.output<typeof opsEntrySchema>;
 export const opsAuditSchema = z.object({
   entries: z.array(opsEntrySchema),
@@ -192,22 +204,43 @@ export const opsCost = (usd: number) =>
 type Spec = {
   label: string;
   keys: string[];
-  kind: 'text' | 'list' | 'commit' | 'pr' | 'files' | 'status' | 'duration' | 'cost';
+  kind:
+    | 'text'
+    | 'list'
+    | 'commit'
+    | 'pr'
+    | 'files'
+    | 'status'
+    | 'duration'
+    | 'cost'
+    | 'untrusted'
+    | 'issue'
+    | 'publication'
+    | 'minutes';
 };
 const specs: Spec[] = [
-  { label: 'Art des Hängers', keys: ['stuckKind', 'kind'], kind: 'text' },
-  { label: 'Gründe', keys: ['reasons'], kind: 'list' },
+  { label: 'Art des Hängers', keys: ['kinds', 'stuckKind', 'kind'], kind: 'list' },
+  { label: 'Gründe der Factory', keys: ['factoryReasons', 'reasons'], kind: 'list' },
+  { label: 'Grund', keys: ['reason'], kind: 'text' },
+  { label: 'sf:ops-Issue', keys: ['issue'], kind: 'issue' },
   { label: 'Quellen des Kontexts', keys: ['contextSources', 'sources'], kind: 'list' },
   { label: 'Head-Commit', keys: ['headSha', 'head'], kind: 'commit' },
   { label: 'Basis-Commit', keys: ['baseSha', 'base'], kind: 'commit' },
   { label: 'Status', keys: ['status'], kind: 'status' },
-  { label: 'Zusammenfassung', keys: ['summary'], kind: 'text' },
+  {
+    label: 'Zusammenfassung des Laufs (ungeprüfter Text)',
+    keys: ['runSummary', 'summary'],
+    kind: 'untrusted',
+  },
   { label: 'Geänderte Dateien', keys: ['changedFiles', 'files'], kind: 'files' },
   { label: 'Neuer Commit', keys: ['newHeadSha', 'newHead'], kind: 'commit' },
   { label: 'Branch', keys: ['branch'], kind: 'text' },
   { label: 'Fortgesetzter PR', keys: ['oldPrNumber', 'previousPrNumber'], kind: 'pr' },
   { label: 'Neuer PR', keys: ['newPrNumber'], kind: 'pr' },
+  { label: 'Pull Request', keys: ['pullRequest'], kind: 'publication' },
   { label: 'Laufzeit', keys: ['durationMs'], kind: 'duration' },
+  { label: 'Laufzeit', keys: ['minutes'], kind: 'minutes' },
+  { label: 'Kontext (gekürzt)', keys: ['context'], kind: 'untrusted' },
   { label: 'Modell', keys: ['model'], kind: 'text' },
   { label: 'Kosten', keys: ['costUsd', 'cost'], kind: 'cost' },
 ];
@@ -248,6 +281,43 @@ export function opsDetails(entry: Pick<OpsEntry, 'repository' | 'details'>): Ops
       const href = n !== null ? prUrl(entry.repository, n) : null;
       if (n !== null)
         value = href ? { type: 'link', text: `#${n}`, href } : { type: 'text', text: `#${n}` };
+    } else if (spec.kind === 'untrusted') {
+      // A run's text arrives as { untrusted: true, text } or as a plain string.
+      const t =
+        asText(v) ??
+        (v && typeof v === 'object' ? asText((v as Record<string, unknown>).text) : null);
+      if (t !== null) value = { type: 'text', text: t };
+    } else if (spec.kind === 'issue') {
+      const i = v && typeof v === 'object' ? (v as Record<string, unknown>) : null;
+      const n = i ? asNumber(i.number) : asNumber(v);
+      const title = i ? asText(i.title) : null;
+      if (n !== null) {
+        const url = i ? asText(i.url) : null;
+        const href =
+          url && /^https:\/\/github\.com\/[^\s]+$/.test(url) ? url : issueUrl(entry.repository, n);
+        const text = `#${n}${title ? ` ${title}` : ''}`;
+        value = href ? { type: 'link', text, href } : { type: 'text', text };
+      }
+    } else if (spec.kind === 'publication') {
+      const pr = v && typeof v === 'object' ? (v as Record<string, unknown>) : null;
+      const n = pr ? asNumber(pr.number) : null;
+      if (n !== null) {
+        const mode = asText(pr!.mode);
+        const replaced = asNumber(pr!.replacedNumber);
+        const how =
+          mode === 'replaced'
+            ? `ersetzt${replaced !== null ? ` #${replaced}` : ''}`
+            : mode === 'continued'
+              ? 'fortgesetzt'
+              : 'neu geöffnet';
+        const href = prUrl(entry.repository, n);
+        value = href
+          ? { type: 'link', text: `#${n} (${how})`, href }
+          : { type: 'text', text: `#${n} (${how})` };
+      }
+    } else if (spec.kind === 'minutes') {
+      const n = asNumber(v);
+      if (n !== null) value = { type: 'text', text: opsDuration(n * 60000) };
     } else if (spec.kind === 'duration') {
       const n = asNumber(v);
       if (n !== null) value = { type: 'text', text: opsDuration(n) };
