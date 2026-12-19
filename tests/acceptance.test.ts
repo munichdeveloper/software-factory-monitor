@@ -325,12 +325,19 @@ describe('doc-check runs', () => {
     costUsd: 0.25,
   };
   const runs = [
-    { ...base, id: 'd1', document: 'architecture', status: 'up-to-date', summary: 'Alles passt' },
+    {
+      ...base,
+      id: 'd1',
+      document: 'architecture',
+      docStatus: 'up-to-date',
+      summary: 'Alles passt',
+    },
     {
       ...base,
       id: 'd2',
       document: { id: 'api' },
-      status: 'drift',
+      status: 'completed',
+      docStatus: 'drift',
       followUpIssue: 12,
       unknownField: 1,
       deviations: [
@@ -348,12 +355,39 @@ describe('doc-check runs', () => {
       ...base,
       id: 'd3',
       documentId: 'ops',
-      status: 'missing',
+      docStatus: 'missing',
       outline: ['Betrieb', 'Backup'],
     },
   ];
   const loaded = { acceptances: acceptancesSchema.parse(runs), error: null };
   const filter = { repository: null, outcome: null };
+
+  it('shows docStatus translated, not the run status', () => {
+    const html = renderToStaticMarkup(
+      createElement(AcceptanceBoard, { loaded, filter, login: 'x' }),
+    );
+    expect(html).not.toContain('completed');
+    expect(html).not.toContain('abgeschlossen');
+    const [only] = acceptancesSchema.parse([{ ...base, id: 'd9', status: 'completed' }]);
+    const fallback = renderToStaticMarkup(
+      createElement(AcceptanceBoard, {
+        loaded: { acceptances: [only!], error: null },
+        filter,
+        login: 'x',
+      }),
+    );
+    expect(fallback).toContain('abgeschlossen');
+    const odd = acceptancesSchema.parse([{ ...base, id: 'd8', docStatus: 'weird' }]);
+    expect(
+      renderToStaticMarkup(
+        createElement(AcceptanceBoard, {
+          loaded: { acceptances: odd, error: null },
+          filter,
+          login: 'x',
+        }),
+      ),
+    ).toContain('unbekannt (weird)');
+  });
 
   it('lists runs with title, status, count and issue link, never #0', () => {
     const html = renderToStaticMarkup(

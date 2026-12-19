@@ -47,8 +47,10 @@ function href(filter: Filter, change: Partial<Filter>) {
 const OutcomeBadge = ({ outcome, status }: { outcome: string | null; status?: string | null }) => (
   <span className={`badge ${outcome ? (badgeClass[outcome as Outcome] ?? '') : ''}`}>
     {outcome
-      ? (outcomeLabels[outcome as Outcome] ?? outcome)
-      : (statusLabels[status ?? ''] ?? status ?? 'offen')}
+      ? (outcomeLabels[outcome as Outcome] ?? unknownStatus(outcome))
+      : status
+        ? (statusLabels[status] ?? unknownStatus(status))
+        : 'offen'}
   </span>
 );
 
@@ -77,11 +79,17 @@ const docBadgeClass: Record<string, string> = {
   drift: 'stuck',
   missing: 'person',
 };
-const DocStatusBadge = ({ status }: { status: string | null }) => (
-  <span className={`badge ${docBadgeClass[status ?? ''] ?? ''}`}>
-    {docStatusLabels[status ?? ''] ?? status ?? 'offen'}
-  </span>
-);
+const unknownStatus = (value: string) => `unbekannt (${value})`;
+/** Result of the doc check (`docStatus`); without it the run status, never a raw English word. */
+const DocStatusBadge = ({ run }: { run: Pick<Acceptance, 'docStatus' | 'status'> }) => {
+  const { docStatus, status } = run;
+  const label = docStatus
+    ? (docStatusLabels[docStatus] ?? unknownStatus(docStatus))
+    : status
+      ? (statusLabels[status] ?? unknownStatus(status))
+      : 'offen';
+  return <span className={`badge ${docBadgeClass[docStatus ?? ''] ?? ''}`}>{label}</span>;
+};
 function deviationCount(a: Acceptance): string {
   const n = a.deviations.length;
   return n === 1 ? '1 Abweichung' : `${n} Abweichungen`;
@@ -354,7 +362,7 @@ export function AcceptanceBoard({
                 <li key={a.id}>
                   <span>
                     {isDocCheck(a) ? (
-                      <DocStatusBadge status={a.status} />
+                      <DocStatusBadge run={a} />
                     ) : (
                       <OutcomeBadge outcome={a.outcome} status={a.status} />
                     )}{' '}
@@ -434,7 +442,7 @@ export function AcceptanceDetail({
           <section className="panel">
             <p>
               {isDocCheck(a) ? (
-                <DocStatusBadge status={a.status} />
+                <DocStatusBadge run={a} />
               ) : (
                 <OutcomeBadge outcome={a.outcome} status={a.status} />
               )}{' '}
@@ -479,7 +487,7 @@ export function AcceptanceDetail({
               </header>
               {a.deviations.length === 0 ? (
                 <p className="muted">
-                  {a.status === 'missing' ? 'Das Dokument fehlt.' : 'Keine Abweichungen.'}
+                  {a.docStatus === 'missing' ? 'Das Dokument fehlt.' : 'Keine Abweichungen.'}
                 </p>
               ) : (
                 <ul className="incident-list">
@@ -490,7 +498,7 @@ export function AcceptanceDetail({
               )}
             </section>
           )}
-          {isDocCheck(a) && a.status === 'missing' && (
+          {isDocCheck(a) && a.docStatus === 'missing' && (
             <section className="panel">
               <header>
                 <h2>Vorgeschlagene Gliederung</h2>
