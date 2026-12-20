@@ -6,6 +6,7 @@ import {
   acceptancesSchema,
   cadenceLabel,
   detailRedirect,
+  docFilter,
   durationLabel,
   fetchSchedule,
   scheduleSchema,
@@ -17,6 +18,7 @@ import {
   AcceptanceBoard,
   AcceptanceDetail,
   TestRunBoard,
+  DocCheckBoard,
 } from '../src/components/acceptance-board';
 
 const now = new Date('2026-12-20T12:00:00Z');
@@ -28,11 +30,78 @@ const html = (component: typeof AcceptanceBoard, props: Record<string, unknown> 
     createElement(component, { loaded, filter: none, login: 'me', now: now.getTime(), ...props }),
   );
 
+const docNone = { repository: null, document: null, docStatus: null };
+const docHtml = (props: Record<string, unknown> = {}) =>
+  renderToStaticMarkup(
+    createElement(DocCheckBoard, {
+      loaded,
+      filter: docNone,
+      login: 'me',
+      now: now.getTime(),
+      ...props,
+    }),
+  );
+
+describe('doc-check page', () => {
+  it('reads the filter from the URL', () => {
+    expect(docFilter({ docStatus: 'drift', document: 'api', repository: 'o/r' })).toEqual({
+      docStatus: 'drift',
+      document: 'api',
+      repository: 'o/r',
+    });
+    expect(docFilter({ docStatus: 'weird' }).docStatus).toBeNull();
+    expect(docFilter({}).document).toBeNull();
+  });
+  it('filters by status, document and repository', () => {
+    const drift = docHtml({ filter: { ...docNone, docStatus: 'drift' } });
+    expect(drift).toContain('href="/doku-abgleich/demo-7"');
+    expect(drift).not.toContain('href="/doku-abgleich/demo-6"');
+    const doc = docHtml({ filter: { ...docNone, document: 'betrieb' } });
+    expect(doc).toContain('href="/doku-abgleich/demo-8"');
+    expect(doc).not.toContain('href="/doku-abgleich/demo-7"');
+    const repo = docHtml({ filter: { ...docNone, repository: 'munichdeveloper/controla' } });
+    expect(repo).toContain('href="/doku-abgleich/demo-6"');
+    expect(repo).not.toContain('href="/doku-abgleich/demo-8"');
+    expect(docHtml()).toContain('href="/doku-abgleich?docStatus=missing"');
+  });
+  it('shows columns, trigger, deviations and the issue link', () => {
+    const out = docHtml();
+    expect(out).toContain('<th>Dokument</th>');
+    expect(out).toContain('Abweichungen</th>');
+    expect(out).toContain('Doku-Issue</th>');
+    expect(out).toContain('aktuell');
+    expect(out).toContain('Merge');
+    expect(out).toContain('Nachholung');
+    expect(out).toContain('/issues/57');
+  });
+  it('has an empty text', () => {
+    expect(docHtml({ loaded: { acceptances: [], error: null } })).toContain(
+      'Keine Doku-Abgleiche in den letzten 14 Tagen.',
+    );
+  });
+  it('shows only doc-check schedule entries, or a quiet note', () => {
+    const schedule = demoSchedule(now);
+    const out = docHtml({ schedule });
+    expect(out).toContain('nachts 02:30');
+    expect(out).not.toContain('täglich 06:00');
+    expect(out).not.toContain('nach jedem Merge');
+    expect(html(TestRunBoard, { schedule })).not.toContain('nachts 02:30');
+    expect(docHtml({ schedule: null })).toContain('Zeitplan noch nicht verfügbar');
+  });
+  it('is in the navigation after Testläufe and has no doc role filter on test runs', () => {
+    const out = docHtml();
+    expect(out.indexOf('Testläufe')).toBeLessThan(out.indexOf('Doku-Abgleich'));
+    expect(out).toContain('href="/doku-abgleich"');
+    expect(html(TestRunBoard)).not.toContain('role=doc-check');
+  });
+});
+
 describe('split by role', () => {
   it('puts acceptances and test runs on separate pages', () => {
-    const { acceptances, testRuns } = splitRuns(runs);
+    const { acceptances, testRuns, docChecks } = splitRuns(runs);
     expect(acceptances.map((a) => a.role)).toEqual(['acceptance', 'acceptance', 'acceptance']);
     expect(testRuns.map((a) => a.role).sort()).toEqual(['bug-hunt', 'pentest']);
+    expect(docChecks.map((a) => a.role)).toEqual(['doc-check', 'doc-check', 'doc-check']);
     const abnahmen = html(AcceptanceBoard);
     expect(abnahmen).toContain('href="/abnahmen/demo-1"');
     expect(abnahmen).not.toContain('demo-4');
@@ -41,6 +110,14 @@ describe('split by role', () => {
     expect(lauf).toContain('href="/testlaeufe/demo-4"');
     expect(lauf).not.toContain('demo-1"');
     expect(lauf).toContain('<th>Rolle</th>');
+    expect(lauf).not.toContain('demo-6');
+    expect(lauf).not.toContain('Doku-Prüfung');
+    expect(abnahmen).not.toContain('demo-6');
+    const doku = docHtml();
+    for (const id of ['demo-6', 'demo-7', 'demo-8'])
+      expect(doku).toContain(`href="/doku-abgleich/${id}"`);
+    expect(doku).not.toContain('demo-4');
+    expect(doku).not.toContain('demo-1"');
   });
   it('filters test runs by role from the URL', () => {
     expect(acceptanceFilter({ role: 'pentest' }).role).toBe('pentest');
@@ -128,7 +205,7 @@ describe('schedule', () => {
     const lauf = html(TestRunBoard, { schedule });
     expect(lauf).toContain('täglich 06:00');
     expect(lauf).toContain('wöchentlich dienstags 06:00');
-    expect(lauf).toContain('nachts 02:30');
+    expect(lauf).not.toContain('nachts 02:30');
     expect(lauf).toContain('in 14 Std.');
     expect(lauf).toContain('href="/testlaeufe/demo-4"');
     expect(lauf).not.toContain('nach jedem Merge');
@@ -147,6 +224,18 @@ describe('detail pages', () => {
     expect(detailRedirect(runs, 'demo-1', 'abnahmen')).toBeNull();
     expect(detailRedirect(runs, 'nope', 'abnahmen')).toBeNull();
     expect(detailRedirect(null, 'demo-1', 'abnahmen')).toBeNull();
+    expect(detailRedirect(runs, 'demo-6', 'abnahmen')).toBe('/doku-abgleich/demo-6');
+    expect(detailRedirect(runs, 'demo-6', 'testlaeufe')).toBe('/doku-abgleich/demo-6');
+    expect(detailRedirect(runs, 'demo-6', 'doku-abgleich')).toBeNull();
+    expect(detailRedirect(runs, 'demo-4', 'doku-abgleich')).toBe('/testlaeufe/demo-4');
+    expect(detailRedirect(runs, 'demo-1', 'doku-abgleich')).toBe('/abnahmen/demo-1');
+  });
+  it('links back to all doc checks', () => {
+    const out = renderToStaticMarkup(
+      createElement(AcceptanceDetail, { loaded, id: 'demo-7', login: 'me', section: 'docs' }),
+    );
+    expect(out).toContain('← Alle Doku-Abgleiche');
+    expect(out).toContain('href="/doku-abgleich"');
   });
   it('links back to all test runs', () => {
     const out = renderToStaticMarkup(

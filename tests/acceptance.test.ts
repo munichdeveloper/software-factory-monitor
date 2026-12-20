@@ -13,6 +13,7 @@ import {
   AcceptanceBoard,
   AcceptanceDetail,
   TestRunBoard,
+  DocCheckBoard,
 } from '../src/components/acceptance-board';
 
 const token = 'q'.repeat(32);
@@ -367,17 +368,19 @@ describe('doc-check runs', () => {
     },
   ];
   const loaded = { acceptances: acceptancesSchema.parse(runs), error: null };
-  const filter = { repository: null, outcome: null };
+  const docNone = { repository: null, document: null, docStatus: null };
 
   it('shows docStatus translated, not the run status', () => {
-    const html = renderToStaticMarkup(createElement(TestRunBoard, { loaded, filter, login: 'x' }));
+    const html = renderToStaticMarkup(
+      createElement(DocCheckBoard, { loaded, filter: docNone, login: 'x' }),
+    );
     expect(html).not.toContain('completed');
     expect(html).not.toContain('abgeschlossen');
     const [only] = acceptancesSchema.parse([{ ...base, id: 'd9', status: 'completed' }]);
     const fallback = renderToStaticMarkup(
-      createElement(TestRunBoard, {
+      createElement(DocCheckBoard, {
         loaded: { acceptances: [only!], error: null },
-        filter,
+        filter: docNone,
         login: 'x',
       }),
     );
@@ -385,9 +388,9 @@ describe('doc-check runs', () => {
     const odd = acceptancesSchema.parse([{ ...base, id: 'd8', docStatus: 'weird' }]);
     expect(
       renderToStaticMarkup(
-        createElement(TestRunBoard, {
+        createElement(DocCheckBoard, {
           loaded: { acceptances: odd, error: null },
-          filter,
+          filter: docNone,
           login: 'x',
         }),
       ),
@@ -395,14 +398,16 @@ describe('doc-check runs', () => {
   });
 
   it('lists runs with title, status, count and issue link, never #0', () => {
-    const html = renderToStaticMarkup(createElement(TestRunBoard, { loaded, filter, login: 'x' }));
-    expect(html).toContain('Doku-Prüfung: architecture');
-    expect(html).toContain('Doku-Prüfung: api');
-    expect(html).toContain('Doku-Prüfung: ops');
+    const html = renderToStaticMarkup(
+      createElement(DocCheckBoard, { loaded, filter: docNone, login: 'x' }),
+    );
+    expect(html).toContain('>architecture</a>');
+    expect(html).toContain('>api</a>');
+    expect(html).toContain('>ops</a>');
     expect(html).toContain('aktuell');
     expect(html).toContain('Abweichungen');
     expect(html).toContain('fehlt');
-    expect(html).toContain('2 Abweichungen');
+    expect(html).toContain('<td class="num">2</td>');
     expect(html).toContain('/o/r/issues/12');
     expect(html).not.toContain('#0');
   });
@@ -440,9 +445,9 @@ describe('doc-check runs', () => {
     expect(odd[2]?.deviations.map((d) => d.title)).toEqual(['Nur Text', 'Abweichung']);
     const loadedOdd = { acceptances: odd, error: null };
     const board = renderToStaticMarkup(
-      createElement(TestRunBoard, { loaded: loadedOdd, filter, login: 'x' }),
+      createElement(DocCheckBoard, { loaded: loadedOdd, filter: docNone, login: 'x' }),
     );
-    expect(board).toContain('Doku-Prüfung: a');
+    expect(board).toContain('>a</a>');
     expect(board).not.toContain('#0');
     for (const a of odd)
       expect(

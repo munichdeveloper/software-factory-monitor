@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { MainNav } from '@/components/main-nav';
 import {
   acceptanceRole,
+  isDocCheckRun,
   cadenceLabel,
   coverageAreaLabels,
   durationLabel,
@@ -324,7 +325,7 @@ function SuggestionItem({
   );
 }
 
-type Section = 'acceptance' | 'testruns';
+type Section = 'acceptance' | 'testruns' | 'docs';
 const sections = {
   acceptance: {
     path: '/abnahmen',
@@ -335,6 +336,11 @@ const sections = {
     path: '/testlaeufe',
     title: 'Testläufe',
     empty: 'Keine Testläufe in den letzten 14 Tagen.',
+  },
+  docs: {
+    path: '/doku-abgleich',
+    title: 'Doku-Abgleich',
+    empty: 'Keine Doku-Abgleiche in den letzten 14 Tagen.',
   },
 } as const;
 const berlin = (iso: string) =>
@@ -491,7 +497,7 @@ function RunBoard({
   schedule = null,
   now = Date.now(),
 }: {
-  section: Section;
+  section: 'acceptance' | 'testruns';
   loaded: LoadedAcceptances;
   filter: Filter;
   login: string;
@@ -500,7 +506,8 @@ function RunBoard({
 }) {
   const cfg = sections[section];
   const testRuns = section === 'testruns';
-  const inSection = (role: string) => (role === acceptanceRole) !== testRuns;
+  const inSection = (role: string) =>
+    testRuns ? role !== acceptanceRole && !isDocCheckRun({ role }) : role === acceptanceRole;
   const all = (loaded.acceptances ?? []).filter((a) => inSection(a.role));
   const repositories = [...new Set(all.map((a) => a.repository))].sort();
   const rows = all.filter(
@@ -586,6 +593,161 @@ export const AcceptanceBoard = (props: BoardProps) => <RunBoard section="accepta
 /** Test runs: every other role, filterable by role. */
 export const TestRunBoard = (props: BoardProps) => <RunBoard section="testruns" {...props} />;
 
+type DocFilterState = {
+  repository: string | null;
+  document: string | null;
+  docStatus: string | null;
+};
+function docHref(filter: DocFilterState, change: Partial<DocFilterState>) {
+  const next = { ...filter, ...change };
+  const params = new URLSearchParams();
+  if (next.repository) params.set('repository', next.repository);
+  if (next.document) params.set('document', next.document);
+  if (next.docStatus) params.set('docStatus', next.docStatus);
+  const query = params.toString();
+  return query ? `/doku-abgleich?${query}` : '/doku-abgleich';
+}
+/** Doc checks only (role `doc-check`), filterable by repository, document and status. */
+export function DocCheckBoard({
+  loaded,
+  filter,
+  login,
+  schedule = null,
+  now = Date.now(),
+}: {
+  loaded: LoadedAcceptances;
+  filter: DocFilterState;
+  login: string;
+  schedule?: Schedule | null;
+  now?: number;
+}) {
+  const cfg = sections.docs;
+  const all = (loaded.acceptances ?? []).filter(isDocCheckRun);
+  const repositories = [...new Set(all.map((a) => a.repository))].sort();
+  const documents = [
+    ...new Set(all.map((a) => a.documentId).filter((d): d is string => !!d)),
+  ].sort();
+  const rows = all.filter(
+    (a) =>
+      (!filter.repository || a.repository === filter.repository) &&
+      (!filter.document || a.documentId === filter.document) &&
+      (!filter.docStatus || a.docStatus === filter.docStatus),
+  );
+  const link = (change: Partial<DocFilterState>) => docHref(filter, change);
+  return (
+    <main className="board">
+      <Header title={cfg.title} login={login} current="docs" />
+      <ScheduleSection schedule={schedule} roles={isDocCheckRole} now={now} base={cfg.path} />
+      <nav className="filters" aria-label="Filter">
+        <span className="segmented">
+          <Link
+            href={link({ repository: null })}
+            aria-current={!filter.repository ? 'page' : undefined}
+          >
+            Alle Repositories
+          </Link>
+          {repositories.map((r) => (
+            <Link
+              key={r}
+              href={link({ repository: r })}
+              aria-current={filter.repository === r ? 'page' : undefined}
+            >
+              {r.split('/')[1]}
+            </Link>
+          ))}
+        </span>
+        <span className="segmented">
+          <Link
+            href={link({ document: null })}
+            aria-current={!filter.document ? 'page' : undefined}
+          >
+            Alle Dokumente
+          </Link>
+          {documents.map((d) => (
+            <Link
+              key={d}
+              href={link({ document: d })}
+              aria-current={filter.document === d ? 'page' : undefined}
+            >
+              {d}
+            </Link>
+          ))}
+        </span>
+        <span className="segmented">
+          <Link
+            href={link({ docStatus: null })}
+            aria-current={!filter.docStatus ? 'page' : undefined}
+          >
+            Alle Status
+          </Link>
+          {Object.entries(docStatusLabels).map(([key, label]) => (
+            <Link
+              key={key}
+              href={link({ docStatus: key })}
+              aria-current={filter.docStatus === key ? 'page' : undefined}
+            >
+              {label}
+            </Link>
+          ))}
+        </span>
+      </nav>
+      {loaded.error && <p className="alert">{errorLabels[loaded.error] ?? loaded.error}</p>}
+      {loaded.acceptances &&
+        (rows.length === 0 ? (
+          <p className="empty">{cfg.empty}</p>
+        ) : (
+          <section className="panel">
+            <table className="run-table">
+              <thead>
+                <tr>
+                  <th>Status</th>
+                  <th>Dokument</th>
+                  <th>Repository</th>
+                  <th>Gestartet</th>
+                  <th>Dauer</th>
+                  <th>Auslöser</th>
+                  <th>Abweichungen</th>
+                  <th>Doku-Issue</th>
+                  <th>Kosten</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((a) => (
+                  <tr key={a.id}>
+                    <td>
+                      <DocStatusBadge run={a} />
+                    </td>
+                    <td>
+                      <Link href={`${cfg.path}/${encodeURIComponent(a.id)}`}>
+                        {a.documentId ?? 'unbekannt'}
+                      </Link>
+                    </td>
+                    <td>{a.repository}</td>
+                    <td>{berlin(a.startedAt)}</td>
+                    <td>{durationLabel(a, now)}</td>
+                    <td>{triggerLabel(a.trigger)}</td>
+                    <td className="num">{a.deviations.length}</td>
+                    <td>
+                      {a.followUpIssue !== null ? (
+                        <a href={issueUrl(a.repository, a.followUpIssue)} rel="noreferrer">
+                          #{a.followUpIssue}
+                        </a>
+                      ) : (
+                        '–'
+                      )}
+                    </td>
+                    <td className="num">{cost(a.costUsd)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        ))}
+    </main>
+  );
+}
+const isDocCheckRole = (role: string) => isDocCheckRun({ role });
+
 export function AcceptanceDetail({
   loaded,
   id,
@@ -598,8 +760,15 @@ export function AcceptanceDetail({
   section?: Section;
 }) {
   const a: Acceptance | undefined = loaded.acceptances?.find((x) => x.id === id);
-  const testRun = a ? a.role !== acceptanceRole : section === 'testruns';
-  const cfg = sections[testRun ? 'testruns' : 'acceptance'];
+  const kind: Section = a
+    ? a.role === acceptanceRole
+      ? 'acceptance'
+      : isDocCheckRun(a)
+        ? 'docs'
+        : 'testruns'
+    : section;
+  const testRun = kind === 'testruns';
+  const cfg = sections[kind];
   return (
     <main className="board">
       <Header
@@ -610,12 +779,14 @@ export function AcceptanceDetail({
               : isDocCheck(a)
                 ? `${runTitle(a)} · ${a.repository}`
                 : `${roleLabels[a.role] ?? a.role} ${a.repository}`
-            : testRun
-              ? 'Testlauf'
-              : 'Abnahme'
+            : kind === 'docs'
+              ? 'Doku-Abgleich'
+              : testRun
+                ? 'Testlauf'
+                : 'Abnahme'
         }
         login={login}
-        current={testRun ? 'testruns' : 'acceptance'}
+        current={kind}
         sub={
           a
             ? `${a.issueNumber !== null && a.issueTitle ? `${a.issueTitle} · ` : ''}${clock(a.startedAt)}`
@@ -623,12 +794,22 @@ export function AcceptanceDetail({
         }
       />
       <p>
-        <Link href={cfg.path}>{testRun ? '← Alle Testläufe' : '← Alle Abnahmen'}</Link>
+        <Link href={cfg.path}>
+          {kind === 'docs'
+            ? '← Alle Doku-Abgleiche'
+            : testRun
+              ? '← Alle Testläufe'
+              : '← Alle Abnahmen'}
+        </Link>
       </p>
       {loaded.error && <p className="alert">{errorLabels[loaded.error] ?? loaded.error}</p>}
       {loaded.acceptances && !a && (
         <p className="empty">
-          {testRun ? 'Diesen Testlauf gibt es nicht.' : 'Diese Abnahme gibt es nicht.'}
+          {kind === 'docs'
+            ? 'Diesen Doku-Abgleich gibt es nicht.'
+            : testRun
+              ? 'Diesen Testlauf gibt es nicht.'
+              : 'Diese Abnahme gibt es nicht.'}
         </p>
       )}
       {a && (
