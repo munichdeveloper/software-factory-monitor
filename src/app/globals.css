@@ -1220,3 +1220,32 @@ button.primary {
     gap: 0.1rem;
   }
 }
+.run-table {
+  table-layout: auto;
+}
+.run-table td {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 720px) {
+  .run-table,
+  .run-table tbody,
+  .run-table tr,
+  .run-table td {
+    display: block;
+    width: 100%;
+  }
+  .run-table thead {
+    display: none;
+  }
+  .run-table tr {
+    border-top: 1px solid var(--border);
+    padding: 0.4rem 0;
+  }
+  .run-table td {
+    border-top: 0;
+    padding: 0.1rem 0.5rem;
+  }
+  .panel .run-table td.num {
+    text-align: left;
+  }
+}

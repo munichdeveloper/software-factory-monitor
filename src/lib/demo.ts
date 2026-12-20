@@ -2,7 +2,7 @@ import type { MergeProgress, QueueRun, QueueView } from './queue';
 import type { AnalyticsCall, AnalyticsView, CostEval } from './analytics';
 import type { MetricsItem, MetricsView, RouterCase, RouterGroup } from './metrics';
 import type { Bucket } from './interventions';
-import type { Acceptance } from './acceptance';
+import type { Acceptance, Schedule } from './acceptance';
 import type { LoadedInterventions } from './load';
 import type { OpsEntry, OpsPage, OpsQuery } from './ops';
 import type { Timeline, TimelineBar, TimelineQuery } from './timeline';
@@ -1075,6 +1075,7 @@ export function demoAcceptances(now = new Date()): Acceptance[] {
   return [
     {
       id: 'demo-1',
+      trigger: 'merge',
       role: 'acceptance',
       repository: 'munichdeveloper/software-factory-monitor',
       issueNumber: 68,
@@ -1108,6 +1109,7 @@ export function demoAcceptances(now = new Date()): Acceptance[] {
     },
     {
       id: 'demo-2',
+      trigger: 'merge',
       role: 'acceptance',
       repository: 'munichdeveloper/software-factory',
       issueNumber: 12,
@@ -1134,6 +1136,7 @@ export function demoAcceptances(now = new Date()): Acceptance[] {
     },
     {
       id: 'demo-3',
+      trigger: null,
       role: 'acceptance',
       repository: 'munichdeveloper/software-factory',
       issueNumber: 15,
@@ -1160,6 +1163,7 @@ export function demoAcceptances(now = new Date()): Acceptance[] {
     },
     {
       id: 'demo-4',
+      trigger: 'schedule',
       role: 'bug-hunt',
       repository: 'munichdeveloper/controla',
       issueNumber: null,
@@ -1204,6 +1208,7 @@ export function demoAcceptances(now = new Date()): Acceptance[] {
     },
     {
       id: 'demo-5',
+      trigger: 'catch-up',
       role: 'pentest',
       repository: 'munichdeveloper/controla',
       issueNumber: null,
@@ -1465,4 +1470,53 @@ export function demoOpsAudit(
     .filter((x) => !query.action || x.action === query.action)
     .filter((x) => !query.before || Date.parse(x.occurredAt) < Date.parse(query.before));
   return { entries, nextBefore: null };
+}
+
+export function demoSchedule(now = new Date()): Schedule {
+  const at = (hours: number) => new Date(now.getTime() + hours * 3600000).toISOString();
+  return {
+    timeZone: 'Europe/Berlin',
+    jobs: [
+      {
+        role: 'acceptance',
+        repository: 'munichdeveloper/software-factory',
+        cadence: 'merge',
+        at: null,
+        weekday: null,
+        lastRunAt: at(-30),
+        lastRunId: 'demo-2',
+        nextRunAt: null,
+      },
+      {
+        role: 'bug-hunt',
+        repository: 'munichdeveloper/software-factory-monitor',
+        cadence: 'daily',
+        at: '06:00',
+        weekday: null,
+        lastRunAt: at(-8),
+        lastRunId: 'demo-4',
+        nextRunAt: at(14),
+      },
+      {
+        role: 'pentest',
+        repository: 'munichdeveloper/controla',
+        cadence: 'weekly',
+        at: '06:00',
+        weekday: 'Tuesday',
+        lastRunAt: at(-30),
+        lastRunId: 'demo-5',
+        nextRunAt: at(100),
+      },
+      {
+        role: 'doc-check',
+        repository: 'munichdeveloper/controla',
+        cadence: 'nightly',
+        at: '02:30',
+        weekday: null,
+        lastRunAt: null,
+        lastRunId: null,
+        nextRunAt: at(9),
+      },
+    ],
+  };
 }

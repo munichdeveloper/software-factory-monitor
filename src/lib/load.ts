@@ -1,6 +1,12 @@
-import { demoAcceptances, demoOpsAudit } from './demo';
+import { demoAcceptances, demoOpsAudit, demoSchedule } from './demo';
 import { fetchOpsAudit, type OpsPage, type OpsQuery } from './ops';
-import { fetchAcceptances, acceptanceDays, type Acceptance } from './acceptance';
+import {
+  fetchAcceptances,
+  fetchSchedule,
+  acceptanceDays,
+  type Acceptance,
+  type Schedule,
+} from './acceptance';
 import { fetchAnalytics, type AnalyticsView } from './analytics';
 import { demoAnalytics, demoInterventions, demoMetrics, demoQueue, demoTimeline } from './demo';
 import { demoMode, env } from './env';
@@ -116,6 +122,16 @@ export async function loadAcceptances(days = acceptanceDays): Promise<LoadedAcce
     const code =
       error instanceof Error && /^[A-Z_]+$/.test(error.message) ? error.message : 'RUNTIME_FAILED';
     return { acceptances: null, error: code };
+  }
+}
+
+/** The broker's run schedule; null when it is not available (older broker, invalid reply). */
+export async function loadSchedule(): Promise<Schedule | null> {
+  if (demoMode()) return demoSchedule();
+  try {
+    return await fetchSchedule(env().FACTORY_RUNTIME_URL, env().FACTORY_MONITOR_TOKEN);
+  } catch {
+    return null;
   }
 }
 
