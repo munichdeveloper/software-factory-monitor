@@ -2,7 +2,8 @@ import { redirect } from 'next/navigation';
 import { TestRunBoard } from '@/components/acceptance-board';
 import { acceptanceFilter } from '@/lib/acceptance';
 import { currentUser } from '@/lib/auth';
-import { loadAcceptances, loadSchedule } from '@/lib/load';
+import { StreamedSchedule } from '@/components/schedule-stream';
+import { loadAcceptances } from '@/lib/load';
 
 export const dynamic = 'force-dynamic';
 export default async function Testlaeufe({
@@ -17,6 +18,13 @@ export default async function Testlaeufe({
   const user = await currentUser();
   if (!user) redirect('/login');
   const filter = acceptanceFilter(await searchParams);
-  const [loaded, schedule] = await Promise.all([loadAcceptances(), loadSchedule()]);
-  return <TestRunBoard loaded={loaded} filter={filter} login={user.login} schedule={schedule} />;
+  const loaded = await loadAcceptances();
+  return (
+    <TestRunBoard
+      loaded={loaded}
+      filter={filter}
+      login={user.login}
+      scheduleSlot={<StreamedSchedule section="testruns" base="/testlaeufe" />}
+    />
+  );
 }

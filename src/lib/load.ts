@@ -125,14 +125,37 @@ export async function loadAcceptances(days = acceptanceDays): Promise<LoadedAcce
   }
 }
 
-/** The broker's run schedule; null when it is not available (older broker, invalid reply). */
+const scheduleTtlMs = 60_000;
+let scheduleCache: { at: number; value: Schedule } | null = null;
+let scheduleInflight: Promise<Schedule | null> | null = null;
+
+/** Forgets the cached schedule (for tests). */
+export function resetScheduleCache() {
+  scheduleCache = null;
+  scheduleInflight = null;
+}
+
+/**
+ * The broker's run schedule; null when it is not available (older broker, invalid reply).
+ * The last successful result is kept for 60 s and concurrent calls share one broker request.
+ */
 export async function loadSchedule(): Promise<Schedule | null> {
   if (demoMode()) return demoSchedule();
-  try {
-    return await fetchSchedule(env().FACTORY_RUNTIME_URL, env().FACTORY_MONITOR_TOKEN);
-  } catch {
-    return null;
-  }
+  if (scheduleCache && Date.now() - scheduleCache.at < scheduleTtlMs) return scheduleCache.value;
+  if (scheduleInflight) return scheduleInflight;
+  const request = (async () => {
+    try {
+      const value = await fetchSchedule(env().FACTORY_RUNTIME_URL, env().FACTORY_MONITOR_TOKEN);
+      scheduleCache = { at: Date.now(), value };
+      return value;
+    } catch {
+      return null;
+    } finally {
+      scheduleInflight = null;
+    }
+  })();
+  scheduleInflight = request;
+  return request;
 }
 
 export type LoadedTimeline = { view: Timeline; error: null } | { view: null; error: string };

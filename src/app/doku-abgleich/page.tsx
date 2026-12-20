@@ -2,7 +2,8 @@ import { redirect } from 'next/navigation';
 import { DocCheckBoard } from '@/components/acceptance-board';
 import { docFilter } from '@/lib/acceptance';
 import { currentUser } from '@/lib/auth';
-import { loadAcceptances, loadSchedule } from '@/lib/load';
+import { StreamedSchedule } from '@/components/schedule-stream';
+import { loadAcceptances } from '@/lib/load';
 
 export const dynamic = 'force-dynamic';
 export default async function DokuAbgleich({
@@ -17,6 +18,13 @@ export default async function DokuAbgleich({
   const user = await currentUser();
   if (!user) redirect('/login');
   const filter = docFilter(await searchParams);
-  const [loaded, schedule] = await Promise.all([loadAcceptances(), loadSchedule()]);
-  return <DocCheckBoard loaded={loaded} filter={filter} login={user.login} schedule={schedule} />;
+  const loaded = await loadAcceptances();
+  return (
+    <DocCheckBoard
+      loaded={loaded}
+      filter={filter}
+      login={user.login}
+      scheduleSlot={<StreamedSchedule section="docs" base="/doku-abgleich" />}
+    />
+  );
 }
