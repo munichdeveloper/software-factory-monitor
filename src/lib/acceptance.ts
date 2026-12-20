@@ -28,6 +28,10 @@ export const statusLabels: Record<string, string> = {
 };
 const fileName = z.string().min(1);
 const optionalText = z.string().nullable().default(null);
+const looseText = z
+  .unknown()
+  .transform((v) => (typeof v === 'string' && v.trim() ? v : null))
+  .default(null);
 /** Roles of a run (software-factory#716/#717): bug-hunt and ui-review runs have no task (issue 0). */
 export const roleLabels: Record<string, string> = {
   acceptance: 'Abnahme',
@@ -109,10 +113,6 @@ const suggestionSchema = z
     reference: z.string().nullable().default(null),
   })
   .transform((s) => ({ ...s }));
-const looseText = z
-  .unknown()
-  .transform((v) => (typeof v === 'string' && v.trim() ? v : null))
-  .default(null);
 const firstText = (...values: (string | null)[]) => values.find((v) => v !== null) ?? null;
 /** One deviation of a doc-check run; the broker's field names are read tolerantly, all but the title may be absent. */
 const deviationSchema = z
@@ -209,6 +209,8 @@ export const acceptanceSchema = z
     pullRequest: z.number().int().nullable().default(null),
     outcome: z.string().nullable().default(null),
     status: z.string().nullable().default(null),
+    // What started the run (software-factory#958); read tolerantly, anything unknown is none.
+    trigger: looseText,
     docStatus: z.string().nullable().default(null),
     startedAt: z.string(),
     finishedAt: z.string().nullable().default(null),
@@ -238,6 +240,7 @@ export const acceptanceSchema = z
     pullRequest: a.pullRequest && a.pullRequest > 0 ? a.pullRequest : null,
     outcome: a.outcome,
     status: a.status,
+    trigger: a.trigger,
     docStatus: a.docStatus,
     startedAt: a.startedAt,
     finishedAt: a.finishedAt,
@@ -393,11 +396,148 @@ export async function fetchAcceptanceFile(
 export function acceptanceFilter(params: {
   repository?: string | string[];
   outcome?: string | string[];
-}): { repository: string | null; outcome: Outcome | null } {
+  role?: string | string[];
+}): { repository: string | null; outcome: Outcome | null; role: string | null } {
   const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
   const outcome = first(params.outcome);
   return {
     repository: first(params.repository) || null,
+    role: testRunRole(params.role),
     outcome: (outcomes as readonly string[]).includes(outcome ?? '') ? (outcome as Outcome) : null,
   };
+}
+
+/** The role of task acceptances; every other role is a test run. */
+export const acceptanceRole = 'acceptance';
+export const isAcceptanceRun = (a: { role: string }) => a.role === acceptanceRole;
+/** Splits runs into task acceptances and test runs (all other roles). */
+export function splitRuns<T extends { role: string }>(
+  runs: T[],
+): { acceptances: T[]; testRuns: T[] } {
+  return {
+    acceptances: runs.filter(isAcceptanceRun),
+    testRuns: runs.filter((a) => !isAcceptanceRun(a)),
+  };
+}
+/** Roles shown on the test runs page, in filter order. */
+export const testRunRoles = ['bug-hunt', 'ui-review', 'pentest', 'doc-check'] as const;
+/** Role filter of the test runs page from its search params; unknown values mean "all". */
+export function testRunRole(value: string | string[] | undefined): string | null {
+  const role = Array.isArray(value) ? value[0] : value;
+  return (testRunRoles as readonly string[]).includes(role ?? '') ? (role as string) : null;
+}
+/** Trigger of a run in words; unknown or absent triggers are "–". */
+export const triggerLabels: Record<string, string> = {
+  schedule: 'Zeitplan',
+  'catch-up': 'Nachholung',
+  merge: 'Merge',
+};
+export const triggerLabel = (trigger: string | null): string =>
+  (trigger && triggerLabels[trigger]) || '–';
+/** Duration of a run: from start to finish, "läuft seit …" while running, "–" when unknown. */
+export function durationLabel(
+  run: { startedAt: string; finishedAt: string | null; status: string | null },
+  now: number = Date.now(),
+): string {
+  const text = (ms: number) => {
+    const minutes = Math.floor(Math.max(0, ms) / 60000);
+    if (minutes < 1) return 'weniger als 1 Min.';
+    if (minutes < 60) return `${minutes} Min.`;
+    const hours = Math.floor(minutes / 60);
+    return minutes % 60 === 0 ? `${hours} Std.` : `${hours} Std. ${minutes % 60} Min.`;
+  };
+  const start = Date.parse(run.startedAt);
+  if (!Number.isFinite(start)) return '–';
+  if (run.finishedAt) {
+    const end = Date.parse(run.finishedAt);
+    return Number.isFinite(end) ? text(end - start) : '–';
+  }
+  return run.status === 'running' ? `läuft seit ${text(now - start)}` : '–';
+}
+
+/** The broker's schedule (software-factory#958): GET /v1/acceptance/schedule. */
+const scheduleJobSchema = z.object({
+  role: z.string(),
+  repository: z.string(),
+  cadence: z.string(),
+  at: looseText,
+  weekday: looseText,
+  lastRunAt: looseText,
+  lastRunId: looseText,
+  nextRunAt: looseText,
+});
+export type ScheduleJob = z.output<typeof scheduleJobSchema>;
+export const scheduleSchema = z
+  .object({
+    timeZone: looseText,
+    jobs: z.array(z.unknown()),
+  })
+  .transform((s) => ({
+    timeZone: s.timeZone ?? 'Europe/Berlin',
+    // A job that does not parse is skipped instead of hiding the whole schedule.
+    jobs: s.jobs.flatMap((job): ScheduleJob[] => {
+      const parsed = scheduleJobSchema.safeParse(job);
+      return parsed.success ? [parsed.data] : [];
+    }),
+  }));
+export type Schedule = z.output<typeof scheduleSchema>;
+const weekdayLabels: Record<string, string> = {
+  monday: 'montags',
+  tuesday: 'dienstags',
+  wednesday: 'mittwochs',
+  thursday: 'donnerstags',
+  friday: 'freitags',
+  saturday: 'samstags',
+  sunday: 'sonntags',
+};
+/** Cadence in words: "täglich 06:00", "wöchentlich dienstags 06:00", "nachts 02:30", "nach jedem Merge". */
+export function cadenceLabel(job: Pick<ScheduleJob, 'cadence' | 'at' | 'weekday'>): string {
+  const at = job.at ? ` ${job.at}` : '';
+  switch (job.cadence) {
+    case 'daily':
+      return `täglich${at}`;
+    case 'weekly': {
+      const day = job.weekday ? (weekdayLabels[job.weekday.toLowerCase()] ?? job.weekday) : '';
+      return `wöchentlich${day ? ` ${day}` : ''}${at}`;
+    }
+    case 'nightly':
+      return `nachts${at}`;
+    case 'merge':
+      return 'nach jedem Merge';
+    default:
+      return job.cadence;
+  }
+}
+/** The schedule jobs of the given roles, ordered by repository and role. */
+export function scheduleJobsFor(
+  schedule: Schedule,
+  roles: (role: string) => boolean,
+): ScheduleJob[] {
+  return schedule.jobs
+    .filter((j) => roles(j.role))
+    .sort((a, b) => a.repository.localeCompare(b.repository) || a.role.localeCompare(b.role));
+}
+
+/** The broker's schedule, or throws (404 as RUNTIME_ACCEPTANCE_UNSUPPORTED, bad body as RUNTIME_INVALID_RESPONSE). */
+export async function fetchSchedule(
+  baseUrl: string,
+  token: string,
+  fetcher: typeof fetch = fetch,
+): Promise<Schedule> {
+  const response = await request(brokerUrl(baseUrl, '/v1/acceptance/schedule'), token, fetcher);
+  const parsed = scheduleSchema.safeParse(await response.json().catch(() => null));
+  if (!parsed.success) throw new Error('RUNTIME_INVALID_RESPONSE');
+  return parsed.data;
+}
+
+/** Where a detail page of run `id` belongs: the other section's path when the role does not match. */
+export function detailRedirect(
+  runs: { id: string; role: string }[] | null,
+  id: string,
+  section: 'abnahmen' | 'testlaeufe',
+): string | null {
+  const run = runs?.find((r) => r.id === id);
+  if (!run) return null;
+  const home = isAcceptanceRun(run) ? 'abnahmen' : 'testlaeufe';
+  return home === section ? null : `/${home}/${encodeURIComponent(id)}`;
 }

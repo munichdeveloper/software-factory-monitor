@@ -9,7 +9,11 @@ import {
   fetchAcceptances,
 } from '../src/lib/acceptance';
 import { demoAcceptances } from '../src/lib/demo';
-import { AcceptanceBoard, AcceptanceDetail } from '../src/components/acceptance-board';
+import {
+  AcceptanceBoard,
+  AcceptanceDetail,
+  TestRunBoard,
+} from '../src/components/acceptance-board';
 
 const token = 'q'.repeat(32);
 const base = 'http://runtime-broker:8095';
@@ -137,6 +141,7 @@ describe('acceptance schema', () => {
     expect(acceptanceFilter({ outcome: 'bogus', repository: 'o/r' })).toEqual({
       repository: 'o/r',
       outcome: null,
+      role: null,
     });
   });
 });
@@ -286,7 +291,7 @@ describe('role runs (bug hunt, UI review)', () => {
 
   it('lists the run by its role and the number of findings', () => {
     const html = renderToStaticMarkup(
-      createElement(AcceptanceBoard, {
+      createElement(TestRunBoard, {
         loaded: { acceptances: parsed, error: null },
         filter: { repository: null, outcome: null },
         login: 'j',
@@ -365,14 +370,12 @@ describe('doc-check runs', () => {
   const filter = { repository: null, outcome: null };
 
   it('shows docStatus translated, not the run status', () => {
-    const html = renderToStaticMarkup(
-      createElement(AcceptanceBoard, { loaded, filter, login: 'x' }),
-    );
+    const html = renderToStaticMarkup(createElement(TestRunBoard, { loaded, filter, login: 'x' }));
     expect(html).not.toContain('completed');
     expect(html).not.toContain('abgeschlossen');
     const [only] = acceptancesSchema.parse([{ ...base, id: 'd9', status: 'completed' }]);
     const fallback = renderToStaticMarkup(
-      createElement(AcceptanceBoard, {
+      createElement(TestRunBoard, {
         loaded: { acceptances: [only!], error: null },
         filter,
         login: 'x',
@@ -382,7 +385,7 @@ describe('doc-check runs', () => {
     const odd = acceptancesSchema.parse([{ ...base, id: 'd8', docStatus: 'weird' }]);
     expect(
       renderToStaticMarkup(
-        createElement(AcceptanceBoard, {
+        createElement(TestRunBoard, {
           loaded: { acceptances: odd, error: null },
           filter,
           login: 'x',
@@ -392,9 +395,7 @@ describe('doc-check runs', () => {
   });
 
   it('lists runs with title, status, count and issue link, never #0', () => {
-    const html = renderToStaticMarkup(
-      createElement(AcceptanceBoard, { loaded, filter, login: 'x' }),
-    );
+    const html = renderToStaticMarkup(createElement(TestRunBoard, { loaded, filter, login: 'x' }));
     expect(html).toContain('Doku-Prüfung: architecture');
     expect(html).toContain('Doku-Prüfung: api');
     expect(html).toContain('Doku-Prüfung: ops');
@@ -439,7 +440,7 @@ describe('doc-check runs', () => {
     expect(odd[2]?.deviations.map((d) => d.title)).toEqual(['Nur Text', 'Abweichung']);
     const loadedOdd = { acceptances: odd, error: null };
     const board = renderToStaticMarkup(
-      createElement(AcceptanceBoard, { loaded: loadedOdd, filter, login: 'x' }),
+      createElement(TestRunBoard, { loaded: loadedOdd, filter, login: 'x' }),
     );
     expect(board).toContain('Doku-Prüfung: a');
     expect(board).not.toContain('#0');
@@ -502,7 +503,7 @@ describe('pentest runs', () => {
     expect(html).toContain('CVSS:3.1/AV:N');
     expect(html).toContain('nur hier im Monitor');
     const list = renderToStaticMarkup(
-      createElement(AcceptanceBoard, {
+      createElement(TestRunBoard, {
         loaded,
         filter: { repository: null, outcome: null },
         login: 'me',
