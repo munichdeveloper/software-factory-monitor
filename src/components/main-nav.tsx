@@ -7,6 +7,7 @@ const views = [
   { id: 'metrics', href: '/metrics', label: 'Metriken' },
   { id: 'acceptance', href: '/abnahmen', label: 'Abnahmen' },
   { id: 'testruns', href: '/testlaeufe', label: 'Testläufe' },
+  { id: 'docs', href: '/doku-abgleich', label: 'Doku-Abgleich' },
   { id: 'timeline', href: '/timeline', label: 'Zeitleiste' },
   { id: 'ops', href: '/ops', label: 'Ops-Agent' },
 ] as const;

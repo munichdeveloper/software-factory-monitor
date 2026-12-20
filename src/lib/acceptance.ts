@@ -407,24 +407,41 @@ export function acceptanceFilter(params: {
   };
 }
 
-/** The role of task acceptances; every other role is a test run. */
+/** The role of task acceptances and of doc checks; every other role is a test run. */
 export const acceptanceRole = 'acceptance';
+export const docCheckRole = 'doc-check';
 export const isAcceptanceRun = (a: { role: string }) => a.role === acceptanceRole;
-/** Splits runs into task acceptances and test runs (all other roles). */
+export const isDocCheckRun = (a: { role: string }) => a.role === docCheckRole;
+/** Splits runs into task acceptances, doc checks and test runs (all other roles). */
 export function splitRuns<T extends { role: string }>(
   runs: T[],
-): { acceptances: T[]; testRuns: T[] } {
+): { acceptances: T[]; testRuns: T[]; docChecks: T[] } {
   return {
     acceptances: runs.filter(isAcceptanceRun),
-    testRuns: runs.filter((a) => !isAcceptanceRun(a)),
+    testRuns: runs.filter((a) => !isAcceptanceRun(a) && !isDocCheckRun(a)),
+    docChecks: runs.filter(isDocCheckRun),
   };
 }
 /** Roles shown on the test runs page, in filter order. */
-export const testRunRoles = ['bug-hunt', 'ui-review', 'pentest', 'doc-check'] as const;
+export const testRunRoles = ['bug-hunt', 'ui-review', 'pentest'] as const;
 /** Role filter of the test runs page from its search params; unknown values mean "all". */
 export function testRunRole(value: string | string[] | undefined): string | null {
   const role = Array.isArray(value) ? value[0] : value;
   return (testRunRoles as readonly string[]).includes(role ?? '') ? (role as string) : null;
+}
+/** Filter of the doc check page from its search params; unknown statuses mean "all". */
+export function docFilter(params: {
+  repository?: string | string[];
+  document?: string | string[];
+  docStatus?: string | string[];
+}): { repository: string | null; document: string | null; docStatus: string | null } {
+  const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+  const status = first(params.docStatus) ?? '';
+  return {
+    repository: first(params.repository) || null,
+    document: first(params.document) || null,
+    docStatus: Object.keys(docStatusLabels).includes(status) ? status : null,
+  };
 }
 /** Trigger of a run in words; unknown or absent triggers are "–". */
 export const triggerLabels: Record<string, string> = {
@@ -534,10 +551,14 @@ export async function fetchSchedule(
 export function detailRedirect(
   runs: { id: string; role: string }[] | null,
   id: string,
-  section: 'abnahmen' | 'testlaeufe',
+  section: 'abnahmen' | 'testlaeufe' | 'doku-abgleich',
 ): string | null {
   const run = runs?.find((r) => r.id === id);
   if (!run) return null;
-  const home = isAcceptanceRun(run) ? 'abnahmen' : 'testlaeufe';
+  const home = isAcceptanceRun(run)
+    ? 'abnahmen'
+    : isDocCheckRun(run)
+      ? 'doku-abgleich'
+      : 'testlaeufe';
   return home === section ? null : `/${home}/${encodeURIComponent(id)}`;
 }
