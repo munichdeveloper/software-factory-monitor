@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { MainNav } from '@/components/main-nav';
 import {
   acceptanceRole,
@@ -353,6 +354,29 @@ const berlin = (iso: string) =>
     minute: '2-digit',
   }).format(new Date(iso));
 
+/** Which run roles belong to each page's schedule. */
+export function scheduleRoles(
+  section: 'acceptance' | 'testruns' | 'docs',
+): (role: string) => boolean {
+  if (section === 'docs') return isDocCheckRole;
+  return (role) =>
+    section === 'testruns'
+      ? role !== acceptanceRole && !isDocCheckRun({ role })
+      : role === acceptanceRole;
+}
+
+/** Placeholder shown while the schedule streams in. */
+export function ScheduleLoading() {
+  return (
+    <section className="panel schedule" aria-label="Zeitplan">
+      <header>
+        <h2>Zeitplan</h2>
+      </header>
+      <p className="muted">Zeitplan wird geladen …</p>
+    </section>
+  );
+}
+
 /** "Zeitplan": cadence, last and next run per repository and role; a quiet note without data. */
 export function ScheduleSection({
   schedule,
@@ -395,7 +419,7 @@ export function ScheduleSection({
                 <td>
                   {j.lastRunAt ? (
                     j.lastRunId ? (
-                      <Link href={`${base}/${encodeURIComponent(j.lastRunId)}`}>
+                      <Link prefetch={false} href={`${base}/${encodeURIComponent(j.lastRunId)}`}>
                         {berlin(j.lastRunAt)}
                       </Link>
                     ) : (
@@ -445,6 +469,7 @@ function RunTable({ rows, showRole, now }: { rows: Acceptance[]; showRole: boole
               </td>
               <td>
                 <Link
+                  prefetch={false}
                   href={`${showRole ? '/testlaeufe' : '/abnahmen'}/${encodeURIComponent(a.id)}`}
                 >
                   {runTitle(a)}
@@ -495,6 +520,7 @@ function RunBoard({
   filter,
   login,
   schedule = null,
+  scheduleSlot,
   now = Date.now(),
 }: {
   section: 'acceptance' | 'testruns';
@@ -502,6 +528,8 @@ function RunBoard({
   filter: Filter;
   login: string;
   schedule?: Schedule | null;
+  /** Replaces the schedule section, e.g. a Suspense boundary that streams it in. */
+  scheduleSlot?: ReactNode;
   now?: number;
 }) {
   const cfg = sections[section];
@@ -520,15 +548,22 @@ function RunBoard({
   return (
     <main className="board">
       <Header title={cfg.title} login={login} current={section} />
-      <ScheduleSection schedule={schedule} roles={inSection} now={now} base={cfg.path} />
+      {scheduleSlot ?? (
+        <ScheduleSection schedule={schedule} roles={inSection} now={now} base={cfg.path} />
+      )}
       <nav className="filters" aria-label="Filter">
         {testRuns && (
           <span className="segmented">
-            <Link href={link({ role: null })} aria-current={!filter.role ? 'page' : undefined}>
+            <Link
+              prefetch={false}
+              href={link({ role: null })}
+              aria-current={!filter.role ? 'page' : undefined}
+            >
               Alle Rollen
             </Link>
             {testRunRoles.map((r) => (
               <Link
+                prefetch={false}
                 key={r}
                 href={link({ role: r })}
                 aria-current={filter.role === r ? 'page' : undefined}
@@ -540,6 +575,7 @@ function RunBoard({
         )}
         <span className="segmented">
           <Link
+            prefetch={false}
             href={link({ repository: null })}
             aria-current={!filter.repository ? 'page' : undefined}
           >
@@ -547,6 +583,7 @@ function RunBoard({
           </Link>
           {repositories.map((r) => (
             <Link
+              prefetch={false}
               key={r}
               href={link({ repository: r })}
               aria-current={filter.repository === r ? 'page' : undefined}
@@ -556,11 +593,16 @@ function RunBoard({
           ))}
         </span>
         <span className="segmented">
-          <Link href={link({ outcome: null })} aria-current={!filter.outcome ? 'page' : undefined}>
+          <Link
+            prefetch={false}
+            href={link({ outcome: null })}
+            aria-current={!filter.outcome ? 'page' : undefined}
+          >
             Alle Ergebnisse
           </Link>
           {outcomes.map((o) => (
             <Link
+              prefetch={false}
               key={o}
               href={link({ outcome: o })}
               aria-current={filter.outcome === o ? 'page' : undefined}
@@ -586,6 +628,8 @@ type BoardProps = {
   filter: Filter;
   login: string;
   schedule?: Schedule | null;
+  /** Replaces the schedule section, e.g. a Suspense boundary that streams it in. */
+  scheduleSlot?: ReactNode;
   now?: number;
 };
 /** Task acceptances only (role `acceptance`). */
@@ -613,12 +657,15 @@ export function DocCheckBoard({
   filter,
   login,
   schedule = null,
+  scheduleSlot,
   now = Date.now(),
 }: {
   loaded: LoadedAcceptances;
   filter: DocFilterState;
   login: string;
   schedule?: Schedule | null;
+  /** Replaces the schedule section, e.g. a Suspense boundary that streams it in. */
+  scheduleSlot?: ReactNode;
   now?: number;
 }) {
   const cfg = sections.docs;
@@ -637,10 +684,13 @@ export function DocCheckBoard({
   return (
     <main className="board">
       <Header title={cfg.title} login={login} current="docs" />
-      <ScheduleSection schedule={schedule} roles={isDocCheckRole} now={now} base={cfg.path} />
+      {scheduleSlot ?? (
+        <ScheduleSection schedule={schedule} roles={isDocCheckRole} now={now} base={cfg.path} />
+      )}
       <nav className="filters" aria-label="Filter">
         <span className="segmented">
           <Link
+            prefetch={false}
             href={link({ repository: null })}
             aria-current={!filter.repository ? 'page' : undefined}
           >
@@ -648,6 +698,7 @@ export function DocCheckBoard({
           </Link>
           {repositories.map((r) => (
             <Link
+              prefetch={false}
               key={r}
               href={link({ repository: r })}
               aria-current={filter.repository === r ? 'page' : undefined}
@@ -658,6 +709,7 @@ export function DocCheckBoard({
         </span>
         <span className="segmented">
           <Link
+            prefetch={false}
             href={link({ document: null })}
             aria-current={!filter.document ? 'page' : undefined}
           >
@@ -665,6 +717,7 @@ export function DocCheckBoard({
           </Link>
           {documents.map((d) => (
             <Link
+              prefetch={false}
               key={d}
               href={link({ document: d })}
               aria-current={filter.document === d ? 'page' : undefined}
@@ -675,6 +728,7 @@ export function DocCheckBoard({
         </span>
         <span className="segmented">
           <Link
+            prefetch={false}
             href={link({ docStatus: null })}
             aria-current={!filter.docStatus ? 'page' : undefined}
           >
@@ -682,6 +736,7 @@ export function DocCheckBoard({
           </Link>
           {Object.entries(docStatusLabels).map(([key, label]) => (
             <Link
+              prefetch={false}
               key={key}
               href={link({ docStatus: key })}
               aria-current={filter.docStatus === key ? 'page' : undefined}
@@ -718,7 +773,7 @@ export function DocCheckBoard({
                       <DocStatusBadge run={a} />
                     </td>
                     <td>
-                      <Link href={`${cfg.path}/${encodeURIComponent(a.id)}`}>
+                      <Link prefetch={false} href={`${cfg.path}/${encodeURIComponent(a.id)}`}>
                         {a.documentId ?? 'unbekannt'}
                       </Link>
                     </td>
@@ -794,7 +849,7 @@ export function AcceptanceDetail({
         }
       />
       <p>
-        <Link href={cfg.path}>
+        <Link prefetch={false} href={cfg.path}>
           {kind === 'docs'
             ? '← Alle Doku-Abgleiche'
             : testRun

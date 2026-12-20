@@ -24,7 +24,12 @@ export function MainNav({ current, linked = false }: { current: View; linked?: b
             {v.label}
           </span>
         ) : (
-          <Link key={v.id} href={v.href} aria-current={v.id === current ? 'page' : undefined}>
+          <Link
+            key={v.id}
+            prefetch={false}
+            href={v.href}
+            aria-current={v.id === current ? 'page' : undefined}
+          >
             {v.label}
           </Link>
         ),
