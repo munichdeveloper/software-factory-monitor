@@ -5,12 +5,18 @@ import { z } from 'zod';
  * GET /v1/acceptance/{id}/files/{name}. A reply that does not match the schema is rejected as
  * RUNTIME_INVALID_RESPONSE instead of showing an empty list.
  */
-export const outcomes = ['passed', 'failed', 'not_testable'] as const;
+export const outcomes = ['passed', 'partial', 'failed', 'not_testable'] as const;
 export type Outcome = (typeof outcomes)[number];
 export const outcomeLabels: Record<Outcome, string> = {
   passed: 'bestanden',
+  partial: 'teilweise bestanden',
   failed: 'fehlgeschlagen',
   not_testable: 'nicht prüfbar',
+};
+/** Result of one criterion: the run outcomes plus `covered_by_ci` (proved by the PR validation). */
+export const criterionResultLabels: Record<string, string> = {
+  ...outcomeLabels,
+  covered_by_ci: 'durch CI abgedeckt',
 };
 /** Status of a run that has no valid outcome (yet), as the broker reports it. */
 export const statusLabels: Record<string, string> = {
@@ -176,12 +182,14 @@ const criterionSchema = z
   .object({
     criterion: z.string(),
     result: z.string(),
+    kind: z.string().default('app'),
     observed: optionalText,
     files: z.array(fileName).default([]),
   })
   .transform((c) => ({
     criterion: c.criterion,
     result: c.result,
+    ...(c.kind === 'app' ? {} : { kind: c.kind }),
     observed: c.observed,
     files: c.files,
   }));
@@ -199,7 +207,7 @@ export const acceptanceSchema = z
       z.object({ number: z.number().int(), title: optionalText }),
     ]),
     pullRequest: z.number().int().nullable().default(null),
-    outcome: z.enum(outcomes).nullable().default(null),
+    outcome: z.string().nullable().default(null),
     status: z.string().nullable().default(null),
     docStatus: z.string().nullable().default(null),
     startedAt: z.string(),

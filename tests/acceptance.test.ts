@@ -108,9 +108,11 @@ describe('acceptance schema', () => {
     expect(a).toMatchObject({ id: 'a1', issueNumber: 5, issueTitle: 'Titel', followUpIssue: 9 });
     expect(acceptanceFiles(a!)).toEqual(['k1.png', 'run.webm', 'trace.zip']);
   });
-  it('rejects other shapes and unknown outcomes', () => {
+  it('rejects other shapes but keeps runs with unknown outcomes', () => {
     expect(acceptancesSchema.safeParse({}).success).toBe(false);
-    expect(acceptancesSchema.safeParse([{ ...raw, outcome: 'maybe' }]).success).toBe(false);
+    const maybe = acceptancesSchema.safeParse([{ ...raw, outcome: 'maybe' }]);
+    expect(maybe.success).toBe(true);
+    expect(maybe.data?.[0]?.outcome).toBe('maybe');
     expect(acceptancesSchema.safeParse([{ id: 'x' }]).success).toBe(false);
   });
   it('fetches newest first with token and days, and fails on invalid replies', async () => {
@@ -507,5 +509,42 @@ describe('pentest runs', () => {
       }),
     );
     expect(list).toContain('munichdeveloper/controla · Pentest');
+  });
+});
+
+describe('partial, unknown outcomes and development criteria', () => {
+  const run = (over: object) => ({ ...raw, ...over });
+  const show = (runs: unknown[]) =>
+    renderToStaticMarkup(
+      createElement(AcceptanceBoard, {
+        loaded: { acceptances: acceptancesSchema.parse(runs), error: null },
+        filter: { repository: null, outcome: null },
+        login: 'me',
+      }),
+    );
+  it('renders partial runs', () => {
+    expect(show([run({ outcome: 'partial' })])).toContain('teilweise bestanden');
+  });
+  it('renders unknown outcomes raw', () => {
+    const html = show([run({ outcome: 'weird' })]);
+    expect(html).toContain('unbekannt (weird)');
+  });
+  it('labels covered_by_ci development criteria', () => {
+    const html = renderToStaticMarkup(
+      createElement(AcceptanceDetail, {
+        loaded: {
+          acceptances: acceptancesSchema.parse([
+            run({
+              criteria: [{ criterion: 'Lint', result: 'covered_by_ci', kind: 'development' }],
+            }),
+          ]),
+          error: null,
+        },
+        id: raw.id,
+        login: 'me',
+      }),
+    );
+    expect(html).toContain('durch CI abgedeckt');
+    expect(html).toContain('Entwicklung');
   });
 });

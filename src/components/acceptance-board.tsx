@@ -6,6 +6,7 @@ import {
   docStatusLabels,
   fileHref,
   isImage,
+  criterionResultLabels,
   outcomeLabels,
   outcomes,
   publishedLabels,
@@ -27,6 +28,7 @@ import { clock } from '@/lib/time';
 type Filter = { repository: string | null; outcome: Outcome | null };
 const badgeClass: Record<Outcome, string> = {
   passed: 'active',
+  partial: 'waiting',
   failed: 'stuck',
   not_testable: 'person',
 };
@@ -44,10 +46,18 @@ function href(filter: Filter, change: Partial<Filter>) {
   const query = params.toString();
   return query ? `/abnahmen?${query}` : '/abnahmen';
 }
-const OutcomeBadge = ({ outcome, status }: { outcome: string | null; status?: string | null }) => (
+const OutcomeBadge = ({
+  outcome,
+  status,
+  labels = outcomeLabels,
+}: {
+  outcome: string | null;
+  status?: string | null;
+  labels?: Record<string, string>;
+}) => (
   <span className={`badge ${outcome ? (badgeClass[outcome as Outcome] ?? '') : ''}`}>
     {outcome
-      ? (outcomeLabels[outcome as Outcome] ?? unknownStatus(outcome))
+      ? (labels[outcome] ?? unknownStatus(outcome))
       : status
         ? (statusLabels[status] ?? unknownStatus(status))
         : 'offen'}
@@ -566,7 +576,9 @@ export function AcceptanceDetail({
                   {a.criteria.map((c, i) => (
                     <li key={i}>
                       <strong>
-                        {c.criterion} <OutcomeBadge outcome={c.result} />
+                        {c.criterion}{' '}
+                        <OutcomeBadge outcome={c.result} labels={criterionResultLabels} />
+                        {c.kind === 'development' && <span className="muted"> Entwicklung</span>}
                       </strong>
                       {c.observed && <span>{c.observed}</span>}
                       <span className="shots">
