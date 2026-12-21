@@ -33,6 +33,9 @@ import {
 import { clock, relative } from '@/lib/time';
 import {
   pipeline,
+  mergeLabel,
+  mergeRunIndex,
+  runPipeline,
   pullRequestPipeline,
   runKindLabels,
   stepStateLabels,
@@ -119,14 +122,22 @@ function Steps({ steps }: { steps: PipelineStep[] }) {
 /** The task's way through the Factory: finished steps ticked, the current one highlighted, the rest still open. */
 function Pipeline({ entry }: { entry: QueueEntry }) {
   const steps = pipeline(entry);
+  const mergeRun = mergeRunIndex(entry);
+  const label = (run: QueueEntry['runs'][number], i: number) =>
+    (i === mergeRun ? mergeLabel(entry) : null) ?? runOutcome(run);
   return (
     <div className="pipeline-wrap">
       <Steps steps={steps} />
       {entry.runs.length > 1 && (
-        <ol className="runs" aria-label="Versuche">
+        <ol className="runs" aria-label="Durchgänge">
           {entry.runs.map((run, i) => (
             <li key={run.executionId} className={run.active ? 'active' : ''}>
-              {i + 1}. {runKindLabels[run.kind] ?? run.kind}: {runOutcome(run)}
+              <details open={i === entry.runs.length - 1}>
+                <summary>
+                  {i + 1}. {runKindLabels[run.kind] ?? run.kind}: {label(run, i)}
+                </summary>
+                <Steps steps={runPipeline(entry, i)} />
+              </details>
             </li>
           ))}
         </ol>

@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { demoQueue } from '../src/lib/demo';
-import { pipeline, pullRequestPipeline } from '../src/lib/pipeline';
+import {
+  mergeLabel,
+  mergeRunIndex,
+  pipeline,
+  pullRequestPipeline,
+  runPipeline,
+} from '../src/lib/pipeline';
 import {
   pullRequestGroup,
   queueViewSchema,
@@ -11,6 +17,41 @@ import {
 const entries = demoQueue(new Date('2026-11-19T12:00:00Z')).repositories.flatMap((r) => r.entries);
 const of = (issue: number) => entries.find((e) => e.issueNumber === issue)!;
 const states = (entry: QueueEntry) => pipeline(entry).map((s) => `${s.key}:${s.state}`);
+
+describe('pipeline of several passes', () => {
+  it('keeps the open pull request visible behind failed follow-ups (#188)', () => {
+    const entry = of(188);
+    expect(states(entry)).toEqual([
+      'start:done',
+      'coding:done',
+      'validation:done',
+      'checks:done',
+      'review:person',
+      'merge:pending',
+    ]);
+    expect(pipeline(entry)[1]!.note).toBe('Nacharbeit 2 fehlgeschlagen: NO_CHANGES');
+    expect(mergeRunIndex(entry)).toBe(0);
+    expect(mergeLabel(entry)).toBe('KI-Review: zurückgestellt');
+    expect(runPipeline(entry, 0).map((s) => s.state)).toEqual(pipeline(entry).map((s) => s.state));
+    expect(
+      runPipeline(entry, 2)
+        .map((s) => `${s.key}:${s.state}`)
+        .slice(0, 3),
+    ).toEqual(['start:done', 'coding:failed', 'validation:pending']);
+  });
+  it('shows a successful pass without later runs up to its merge step', () => {
+    const entry = of(211);
+    expect(mergeRunIndex(entry)).toBe(0);
+    expect(mergeLabel(entry)).toBe('KI-Review läuft');
+    expect(runPipeline(entry, 0).map((s) => s.state)).toEqual(pipeline(entry).map((s) => s.state));
+  });
+  it('has no merge pass for a task without a pull request', () => {
+    const entry = of(137);
+    expect(mergeRunIndex(entry)).toBe(-1);
+    expect(mergeLabel(entry)).toBeNull();
+    expect(pipeline(entry)[1]!.state).toBe('failed');
+  });
+});
 
 describe('pipeline', () => {
   it('ticks finished steps, highlights the running one and leaves the rest open', () => {

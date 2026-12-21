@@ -250,6 +250,25 @@ export function pipeline(entry: QueueEntry): PipelineStep[] {
   }
 
   const attempt = attemptNote(entry, latest, runs.length);
+  const failed =
+    latest.outcome === 'failed' || latest.outcome === 'cancelled' || latest.outcome === null;
+  // A failed follow-up publishes nothing: the open pull request still stands as the last successful run left it.
+  const published = failed ? mergeRunIndex(entry) : -1;
+  if (published >= 0 && published < runs.length - 1) {
+    const tail = runs.length - 1 - published;
+    const why = latest.infrastructure
+      ? 'Runner-Einrichtung fehlgeschlagen'
+      : (reason(latest.error) ?? latest.outcome);
+    set('start', 'done');
+    set('coding', 'done', `Nacharbeit ${tail} fehlgeschlagen: ${why}`);
+    set(
+      'validation',
+      runs[published]!.validation === 'passed' ? 'done' : 'skipped',
+      runs[published]!.validation === 'passed' ? null : 'nicht konfiguriert',
+    );
+    mergeSteps(entry, set);
+    return [...steps.values()];
+  }
   if (latest.outcome === 'failed' || latest.outcome === 'cancelled' || latest.outcome === null) {
     const why = latest.infrastructure
       ? 'Runner-Einrichtung fehlgeschlagen (kostet keinen Versuch)'
@@ -311,5 +330,93 @@ export function pullRequestPipeline(pr: QueuePullRequest): PipelineStep[] {
   // No rework worker for an adopted pull request: after a rejected or deferred review a person decides.
   if (pr.merge.step === 'review-rejected')
     set('review', 'person', join(steps.get('review')!.note, 'Übergabe an dich'));
+  return [...steps.values()];
+}
+
+/** Whether a run produced the pull request's state: it succeeded and its validation passed or is not configured. */
+const succeeded = (run: QueueRun) =>
+  run.outcome === 'success' && !run.active && (!run.validation || run.validation === 'passed');
+
+/** Index of the run the entry's merge progress belongs to (the last successful one), or -1 without a pull request. */
+export function mergeRunIndex(entry: QueueEntry): number {
+  if (!entry.merge && !entry.mergedAt) return -1;
+  return entry.runs.findLastIndex(succeeded);
+}
+
+/** The step a pass stands at, from the merge progress: "KI-Review: zurückgestellt", "PR-Checks laufen", "gemergt". */
+export function mergeLabel(entry: QueueEntry): string | null {
+  const merge = entry.merge;
+  if (entry.mergedAt || merge?.step === 'merged') return 'gemergt';
+  if (!merge) return null;
+  const deferred = /defer/i.test(merge.detail ?? '');
+  switch (merge.step) {
+    case 'checks':
+      return 'PR-Checks laufen';
+    case 'branch-update':
+      return 'Branch wird aktualisiert';
+    case 'checks-failed':
+      return 'PR-Checks fehlgeschlagen';
+    case 'conflict':
+      return 'Merge-Konflikt';
+    case 'review':
+      return 'KI-Review läuft';
+    case 'review-rejected':
+      return deferred ? 'KI-Review: zurückgestellt' : 'KI-Review: Änderungen angefordert';
+    case 'handover':
+      return deferred ? 'KI-Review: zurückgestellt' : 'KI-Review: Übergabe an dich';
+    case 'approval-required':
+      return 'Merge: Freigabe nötig';
+    case 'gate':
+      return 'Merge wartet';
+    case 'merging':
+      return 'Merge läuft';
+    case 'stopped':
+      return 'Merge angehalten';
+    case 'error':
+      return 'Merge: Fehler';
+    default:
+      return `Merge: ${merge.step}`;
+  }
+}
+
+/** The pipeline one pass reached: the merge steps for the pass the pull request belongs to, otherwise its own result. */
+export function runPipeline(entry: QueueEntry, index: number): PipelineStep[] {
+  const run = entry.runs[index]!;
+  const steps = new Map<PipelineStepKey, PipelineStep>(
+    pipelineSteps.map((key) => [
+      key,
+      { key, label: stepLabels[key], state: 'pending', note: null },
+    ]),
+  );
+  const set = (key: PipelineStepKey, state: StepState, note: string | null = null) => {
+    steps.set(key, { key, label: stepLabels[key], state, note });
+  };
+  const attempt = attemptNote(entry, run, index + 1);
+  set('start', 'done');
+  if (run.active) {
+    set('coding', 'current', attempt);
+    set('validation', 'pending', 'folgt im selben Lauf');
+  } else if (run.outcome === 'failed' || run.outcome === 'cancelled' || run.outcome === null) {
+    set(
+      'coding',
+      'failed',
+      join(attempt, run.infrastructure ? 'Runner-Einrichtung fehlgeschlagen' : reason(run.error)),
+    );
+  } else if (run.outcome === 'needs_approval') {
+    set('coding', 'person', join(attempt, 'Worker fragt nach Freigabe'));
+  } else if (run.validation && run.validation !== 'passed') {
+    set('coding', 'done', attempt);
+    set('validation', 'failed', reason(run.validation) ?? run.validation);
+  } else if (run.outcome === 'blocked') {
+    set('coding', 'person', join(attempt, 'Worker hat abgebrochen'));
+  } else {
+    set('coding', 'done', attempt);
+    set(
+      'validation',
+      run.validation === 'passed' ? 'done' : 'skipped',
+      run.validation === 'passed' ? null : 'nicht konfiguriert',
+    );
+    if (index === mergeRunIndex(entry)) mergeSteps(entry, set);
+  }
   return [...steps.values()];
 }
