@@ -479,6 +479,18 @@ button.ghost {
   font-size: 0.76rem;
   color: var(--muted);
 }
+.runs {
+  display: block;
+}
+.runs > li {
+  margin-top: 0.2rem;
+}
+.runs summary {
+  cursor: pointer;
+}
+.runs details .pipeline {
+  margin: 0.4rem 0;
+}
 .runs .active {
   color: var(--waiting);
 }

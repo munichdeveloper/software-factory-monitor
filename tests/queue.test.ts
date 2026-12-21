@@ -69,7 +69,7 @@ describe('summary', () => {
     expect(summary(view)).toEqual({
       active: 2,
       waiting: 2,
-      person: 5,
+      person: 6,
       predecessor: 1,
       stuck: 1,
       done: 1,
