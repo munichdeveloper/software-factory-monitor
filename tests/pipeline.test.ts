@@ -64,7 +64,7 @@ describe('pipeline', () => {
       'merge:pending',
     ]);
     expect(pipeline(of(214))[1]!.note).toBe(
-      'Versuch 2/3 · Nacharbeit (Validierung) · claude-opus-5-5',
+      'Versuch 2/3 · Nacharbeit (Validierung) · claude-opus-5-6',
     );
   });
   it('follows the merge pass: checks, review with risk, approval and merged', () => {

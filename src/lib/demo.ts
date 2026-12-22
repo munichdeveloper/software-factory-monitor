@@ -35,7 +35,7 @@ export function demoQueue(now = new Date()): QueueView {
     validation: 'passed',
     error: null,
     infrastructure: false,
-    model: 'claude-sonnet-5-5',
+    model: 'claude-sonnet-5-6',
     ...over,
   });
   const merge = (pullRequest: number, over: Partial<MergeProgress>): MergeProgress => ({
@@ -81,7 +81,7 @@ export function demoQueue(now = new Date()): QueueView {
                 phase: 'running',
                 outcome: null,
                 validation: null,
-                model: 'claude-opus-5-5',
+                model: 'claude-opus-5-6',
               }),
             ],
           },
@@ -190,7 +190,7 @@ export function demoQueue(now = new Date()): QueueView {
             attempts: { used: 1, max: 3 },
             since: ago(9),
             pullRequests: [pr('munichdeveloper/controla', 151)],
-            runs: [run({ startedAt: ago(50), model: 'claude-sonnet-5-5' })],
+            runs: [run({ startedAt: ago(50), model: 'claude-sonnet-5-6' })],
             merge: merge(151, {
               step: 'review-rejected',
               detail: 'KI-Entscheidung: request_changes.',
@@ -278,7 +278,7 @@ export function demoQueue(now = new Date()): QueueView {
                 outcome: 'failed',
                 validation: null,
                 error: 'WORKER_TIMEOUT',
-                model: 'claude-opus-5-5',
+                model: 'claude-opus-5-6',
               }),
               run({
                 kind: 'retry',
@@ -286,7 +286,7 @@ export function demoQueue(now = new Date()): QueueView {
                 outcome: 'failed',
                 validation: null,
                 error: 'WORKER_TIMEOUT',
-                model: 'claude-opus-5-5',
+                model: 'claude-opus-5-6',
               }),
             ],
           },
@@ -387,7 +387,7 @@ function evalRow(
       ...metrics,
     },
     judgement,
-    evalModel: shadow ? 'claude-haiku-5-5' : 'claude-opus-5-5',
+    evalModel: shadow ? 'claude-haiku-5-5' : 'claude-opus-5-6',
     shadow,
     error: null,
     at: new Date().toISOString(),
@@ -407,7 +407,7 @@ export function demoAnalytics(now = new Date()): AnalyticsView {
     routerChoice: 'sonnet-medium',
     routerProbability: 0.78,
     agent: 'claude',
-    model: 'claude-sonnet-5-5',
+    model: 'claude-sonnet-5-6',
     effort: 'medium',
     tokens,
     costUsd: 1.42,
@@ -447,7 +447,7 @@ export function demoAnalytics(now = new Date()): AnalyticsView {
       {
         step: 'coding',
         agent: 'claude',
-        model: 'claude-opus-5-5',
+        model: 'claude-opus-5-6',
         effort: 'high',
         selection: 'escalation',
         calls: 2,
@@ -458,7 +458,7 @@ export function demoAnalytics(now = new Date()): AnalyticsView {
       {
         step: 'coding',
         agent: 'claude',
-        model: 'claude-sonnet-5-5',
+        model: 'claude-sonnet-5-6',
         effort: 'medium',
         selection: 'router',
         calls: 3,
@@ -469,7 +469,7 @@ export function demoAnalytics(now = new Date()): AnalyticsView {
       {
         step: 'coding',
         agent: 'claude',
-        model: 'claude-opus-5-5',
+        model: 'claude-opus-5-6',
         effort: 'high',
         selection: 'configured',
         calls: 1,
@@ -480,7 +480,7 @@ export function demoAnalytics(now = new Date()): AnalyticsView {
       {
         step: 'review',
         agent: 'claude',
-        model: 'claude-sonnet-5-5',
+        model: 'claude-sonnet-5-6',
         effort: 'medium',
         selection: 'router',
         calls: 4,
@@ -529,7 +529,7 @@ export function demoAnalytics(now = new Date()): AnalyticsView {
             selection: 'escalation',
             routerChoice: null,
             routerProbability: null,
-            model: 'claude-opus-5-5',
+            model: 'claude-opus-5-6',
             effort: 'high',
             executionId: 'f'.repeat(32),
             costUsd: 4.4,
@@ -542,7 +542,7 @@ export function demoAnalytics(now = new Date()): AnalyticsView {
             selection: 'configured',
             routerChoice: null,
             routerProbability: null,
-            model: 'claude-opus-5-5',
+            model: 'claude-opus-5-6',
             effort: 'high',
             costUsd: 0.1,
             at: ago(0, 6),
@@ -576,7 +576,7 @@ export function demoAnalytics(now = new Date()): AnalyticsView {
           call({
             executionId: 'd'.repeat(32),
             costUsd: 3.6,
-            model: 'claude-opus-5-5',
+            model: 'claude-opus-5-6',
             effort: 'high',
             routerChoice: 'opus-high',
             at: ago(0, 2),
@@ -585,7 +585,7 @@ export function demoAnalytics(now = new Date()): AnalyticsView {
       },
     ],
     costEvals: [
-      evalRow('e', 2.6, 'claude-sonnet-5-5', 'medium', {
+      evalRow('e', 2.6, 'claude-sonnet-5-6', 'medium', {
         verdict: 'wasteful',
         fairCostUsd: 0.9,
         waste: [
@@ -601,7 +601,7 @@ export function demoAnalytics(now = new Date()): AnalyticsView {
       evalRow(
         'e',
         2.6,
-        'claude-sonnet-5-5',
+        'claude-sonnet-5-6',
         'medium',
         {
           verdict: 'expensive',
@@ -611,7 +611,7 @@ export function demoAnalytics(now = new Date()): AnalyticsView {
         },
         true,
       ),
-      evalRow('f', 4.4, 'claude-opus-5-5', 'high', {
+      evalRow('f', 4.4, 'claude-opus-5-6', 'high', {
         verdict: 'expensive',
         fairCostUsd: 2.9,
         waste: [
@@ -623,7 +623,7 @@ export function demoAnalytics(now = new Date()): AnalyticsView {
       evalRow(
         'c',
         1.66,
-        'claude-sonnet-5-5',
+        'claude-sonnet-5-6',
         'medium',
         {
           verdict: 'appropriate',
@@ -634,7 +634,7 @@ export function demoAnalytics(now = new Date()): AnalyticsView {
         false,
         { traceMissing: true, duplicateReads: null, readsOutsideDiff: null },
       ),
-      evalRow('d', 3.6, 'claude-opus-5-5', 'high', {
+      evalRow('d', 3.6, 'claude-opus-5-6', 'high', {
         verdict: 'appropriate',
         fairCostUsd: 3.4,
         waste: [],
@@ -643,7 +643,7 @@ export function demoAnalytics(now = new Date()): AnalyticsView {
     ],
     costReport: {
       week: ago(7).slice(0, 10),
-      model: 'claude-opus-5-5',
+      model: 'claude-opus-5-6',
       error: null,
       at: ago(0, 6),
       report: {
@@ -850,7 +850,7 @@ function demoRouter(now: Date): NonNullable<MetricsView['router']> {
     label: 'sonnet-medium',
     routed: true,
     tier: 'mid',
-    model: 'claude-sonnet-5-5',
+    model: 'claude-sonnet-5-6',
     effort: 'medium',
     issues: 6,
     settled: 5,
@@ -879,7 +879,7 @@ function demoRouter(now: Date): NonNullable<MetricsView['router']> {
     choice: 'opus-high',
     routed: true,
     probability: 0.41,
-    model: 'claude-opus-5-5',
+    model: 'claude-opus-5-6',
     effort: 'high',
     tier: 'strong',
     status: 'merged',
@@ -963,7 +963,7 @@ function demoRouter(now: Date): NonNullable<MetricsView['router']> {
         key: 'jev:opus-high',
         label: 'opus-high',
         tier: 'strong',
-        model: 'claude-opus-5-5',
+        model: 'claude-opus-5-6',
         effort: 'high',
         issues: 4,
         settled: 4,
@@ -1001,8 +1001,8 @@ function demoRouter(now: Date): NonNullable<MetricsView['router']> {
         underpowered: 1,
       }),
       group({
-        key: 'config:claude-sonnet-5-5|medium',
-        label: 'konfiguriert: claude-sonnet-5-5 medium',
+        key: 'config:claude-sonnet-5-6|medium',
+        label: 'konfiguriert: claude-sonnet-5-6 medium',
         routed: false,
         issues: 2,
         settled: 2,
@@ -1553,7 +1553,7 @@ export function demoOpsAudit(
         branch: 'factory/issue-41',
         oldPrNumber: 57,
         durationMs: 184000,
-        model: 'claude-sonnet-5-5',
+        model: 'claude-sonnet-5-6',
         costUsd: 0.4231,
       },
       { executionId: 'exec-demo-1' },
