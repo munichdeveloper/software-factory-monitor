@@ -38,6 +38,7 @@ import {
   runPipeline,
   pullRequestPipeline,
   runKindLabels,
+  runOutcome,
   stepStateLabels,
   type PipelineStep,
   type StepState,
@@ -78,25 +79,6 @@ const stepIcons: Record<StepState, string> = {
   pending: '',
   skipped: '–',
 };
-const runOutcome = (run: QueueEntry['runs'][number]) =>
-  run.active
-    ? 'läuft'
-    : run.validation === 'passed' && run.outcome === 'success'
-      ? 'validiert'
-      : run.validation === 'failed'
-        ? 'Validierung fehlgeschlagen'
-        : run.infrastructure
-          ? 'Runner-Fehler'
-          : ((
-              {
-                success: 'erfolgreich',
-                blocked: 'abgebrochen',
-                failed: 'fehlgeschlagen',
-                cancelled: 'abgebrochen',
-                needs_approval: 'fragt nach Freigabe',
-              } as Record<string, string>
-            )[run.outcome ?? ''] ?? 'unbekannt');
-
 function Steps({ steps }: { steps: PipelineStep[] }) {
   return (
     <ol className="pipeline" aria-label="Pipeline">
