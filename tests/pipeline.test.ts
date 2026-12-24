@@ -5,6 +5,7 @@ import {
   mergeRunIndex,
   pipeline,
   pullRequestPipeline,
+  runOutcome,
   runPipeline,
 } from '../src/lib/pipeline';
 import {
@@ -64,7 +65,7 @@ describe('pipeline', () => {
       'merge:pending',
     ]);
     expect(pipeline(of(214))[1]!.note).toBe(
-      'Versuch 2/3 · Nacharbeit (Validierung) · claude-opus-5-6',
+      'Lauf 2 · Nacharbeit (Validierung) · claude-opus-5-6 · 2 von 3 Versuchen verbraucht',
     );
   });
   it('follows the merge pass: checks, review with risk, approval and merged', () => {
@@ -86,7 +87,7 @@ describe('pipeline', () => {
     expect(states(of(131))[0]).toBe('start:person');
     const coding = pipeline(of(137))[1]!;
     expect(coding.state).toBe('failed');
-    expect(coding.note).toContain('Versuch 3/3 · Wiederholung');
+    expect(coding.note).toContain('3 von 3 Versuchen verbraucht');
   });
   it('marks a failed validation and the rework that follows', () => {
     const blocked: QueueEntry = {
@@ -144,6 +145,51 @@ describe('pipeline', () => {
       'review:pending',
       'merge:person',
     ]);
+  });
+});
+
+describe('runs and attempts', () => {
+  const run = of(211).runs[0]!;
+  const failedRun = (error: string, extra: Partial<typeof run> = {}) => ({
+    ...run,
+    outcome: 'failed',
+    validation: null,
+    error,
+    model: null,
+    ...extra,
+  });
+  const retryRun = { ...run, executionId: 'retry', kind: 'retry', model: null };
+  const entry = (used: number, first: typeof run): QueueEntry => ({
+    ...of(211),
+    merge: null,
+    attempts: { used, max: 3 },
+    runs: [first, retryRun],
+  });
+  it('charges no attempt for a run without a provider account', () => {
+    const value = entry(0, failedRun('PROVIDER_EXHAUSTED'));
+    const text = 'Kein Konto verfügbar (kostet keinen Versuch)';
+    expect(pipeline(value)[1]!.note).toBe('Lauf 2 · Wiederholung · 0 von 3 Versuchen verbraucht');
+    expect(runOutcome(value.runs[0]!)).toBe(text);
+    expect(runPipeline(value, 0)[1]!.note).toBe(`Lauf 1 · ${text}`);
+    expect(runPipeline(value, 1)[1]!.note).toBe('Lauf 2 · Wiederholung');
+    const waiting = { ...value, stage: 'retry', run: null, runs: [value.runs[0]!] };
+    expect(pipeline(waiting)[1]!.note).toBe(
+      `Lauf 1 · 0 von 3 Versuchen verbraucht · ${text} · Wiederholung geplant`,
+    );
+  });
+  it('numbers a failed run and its retry as runs, with the attempts of the broker', () => {
+    const value = entry(1, failedRun('NO_CHANGES'));
+    expect(pipeline(value)[1]!.note).toBe('Lauf 2 · Wiederholung · 1 von 3 Versuchen verbraucht');
+    expect(runOutcome(value.runs[0]!)).toBe('fehlgeschlagen');
+    expect(runPipeline(value, 0)[1]!.note).toBe('Lauf 1 · NO_CHANGES');
+    expect(runPipeline(value, 1)[1]!.note).toBe('Lauf 2 · Wiederholung');
+  });
+  it('says in the list of passes that a failed runner setup costs no attempt', () => {
+    const value = entry(0, failedRun('SETUP', { infrastructure: true }));
+    expect(runOutcome(value.runs[0]!)).toBe('Runner-Fehler (kostet keinen Versuch)');
+    expect(runPipeline(value, 0)[1]!.note).toBe(
+      'Lauf 1 · Runner-Einrichtung fehlgeschlagen (kostet keinen Versuch)',
+    );
   });
 });
 

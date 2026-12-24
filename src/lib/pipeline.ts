@@ -47,7 +47,7 @@ export const stepStateLabels: Record<StepState, string> = {
   skipped: 'entfällt',
 };
 export const runKindLabels: Record<string, string> = {
-  first: 'Erster Versuch',
+  first: 'Erster Lauf',
   retry: 'Wiederholung',
   rework: 'Nacharbeit (Validierung)',
   review: 'Nacharbeit (Review)',
@@ -66,15 +66,43 @@ const join = (...parts: (string | null | undefined | false)[]) =>
     .map((p) => p.replace(/\.$/, ''))
     .join(' · ') || null;
 
-/** Where the attempt in progress or last finished stands, as a short note on the coding step. */
-function attemptNote(entry: QueueEntry, run: QueueRun | undefined, index: number) {
-  if (!run)
-    return entry.attempts.used ? `Versuch ${entry.attempts.used}/${entry.attempts.max}` : null;
-  return join(
-    `Versuch ${index}/${entry.attempts.max}`,
-    run.kind !== 'first' && (runKindLabels[run.kind] ?? run.kind),
-    run.model,
-  );
+/** The attempts the broker says are used. The monitor never counts them itself: not every run costs one. */
+const usedAttempts = ({ attempts }: QueueEntry) =>
+  `${attempts.used} von ${attempts.max} Versuchen verbraucht`;
+
+/** A short note on one run: its position in the list, which says nothing about the attempts used. */
+const runNote = (run: QueueRun, number: number) =>
+  join(`Lauf ${number}`, run.kind !== 'first' && (runKindLabels[run.kind] ?? run.kind), run.model);
+
+/** Where the task stands, on the coding step: the latest run and the used attempts (older brokers: only those). */
+function codingNote(entry: QueueEntry) {
+  const latest = entry.runs.at(-1);
+  if (!latest) return entry.attempts.used ? usedAttempts(entry) : null;
+  return join(runNote(latest, entry.runs.length), usedAttempts(entry));
+}
+
+/** Why a run failed; runs without a usable provider account or runner cost no attempt. */
+function failure(run: QueueRun) {
+  if (run.error === 'PROVIDER_EXHAUSTED') return reason(run.error);
+  if (run.infrastructure) return 'Runner-Einrichtung fehlgeschlagen (kostet keinen Versuch)';
+  return reason(run.error);
+}
+
+/** A run's result in one or two words, for the list of passes. */
+export function runOutcome(run: QueueRun): string {
+  if (run.active) return 'läuft';
+  if (run.error === 'PROVIDER_EXHAUSTED') return reason(run.error)!;
+  if (run.validation === 'passed' && run.outcome === 'success') return 'validiert';
+  if (run.validation === 'failed') return 'Validierung fehlgeschlagen';
+  if (run.infrastructure) return 'Runner-Fehler (kostet keinen Versuch)';
+  const labels: Record<string, string> = {
+    success: 'erfolgreich',
+    blocked: 'abgebrochen',
+    failed: 'fehlgeschlagen',
+    cancelled: 'abgebrochen',
+    needs_approval: 'fragt nach Freigabe',
+  };
+  return labels[run.outcome ?? ''] ?? 'unbekannt';
 }
 
 /** Applies the merge pass's progress to the steps after the validation. */
@@ -195,13 +223,8 @@ export function pipeline(entry: QueueEntry): PipelineStep[] {
             ? 'current'
             : 'waiting';
     set('start', state, join(text, entry.stage === 'refused' && reason(entry.reason)));
-    // A further attempt waiting for its grant or slot keeps the earlier attempts visible on the coding step.
-    if (latest)
-      set(
-        'coding',
-        'waiting',
-        join(attemptNote(entry, latest, runs.length), 'nächster Versuch wartet'),
-      );
+    // A further attempt waiting for its grant or slot keeps the earlier runs visible on the coding step.
+    if (latest) set('coding', 'waiting', join(codingNote(entry), 'nächster Lauf wartet'));
     return [...steps.values()];
   }
   if (entry.stage === 'blocked' && !runs.length && !entry.run) {
@@ -214,26 +237,22 @@ export function pipeline(entry: QueueEntry): PipelineStep[] {
   if (running) {
     const phase = latest?.phase ?? entry.run?.phase ?? null;
     if (phase === 'awaiting-approval')
-      set(
-        'coding',
-        'person',
-        join('wartet auf Freigabe im Manager', attemptNote(entry, latest, runs.length)),
-      );
-    else set('coding', 'current', attemptNote(entry, latest, runs.length));
+      set('coding', 'person', join('wartet auf Freigabe im Manager', codingNote(entry)));
+    else set('coding', 'current', codingNote(entry));
     set('validation', 'pending', 'folgt im selben Lauf');
     return [...steps.values()];
   }
   if (!latest) {
     // Older broker: the stage is all there is.
     if (['awaiting-pr', 'closed'].includes(entry.stage)) {
-      set('coding', 'done', attemptNote(entry, undefined, 0));
+      set('coding', 'done', codingNote(entry));
       set('validation', 'done');
     } else if (entry.stage === 'retry' || entry.stage === 'failed' || entry.stage === 'blocked') {
       const validation = entry.reason === 'CHECK_FAILED';
       set(
         'coding',
         validation ? 'done' : entry.stage === 'retry' ? 'waiting' : 'failed',
-        attemptNote(entry, undefined, 0),
+        codingNote(entry),
       );
       if (validation)
         set(
@@ -242,23 +261,21 @@ export function pipeline(entry: QueueEntry): PipelineStep[] {
           join(reason(entry.reason), entry.stage === 'retry' && 'Nacharbeit folgt'),
         );
       else if (entry.stage !== 'retry')
-        set('coding', 'failed', join(attemptNote(entry, undefined, 0), reason(entry.reason)));
+        set('coding', 'failed', join(codingNote(entry), reason(entry.reason)));
       return [...steps.values()];
     }
     mergeSteps(entry, set);
     return [...steps.values()];
   }
 
-  const attempt = attemptNote(entry, latest, runs.length);
+  const note = codingNote(entry);
   const failed =
     latest.outcome === 'failed' || latest.outcome === 'cancelled' || latest.outcome === null;
   // A failed follow-up publishes nothing: the open pull request still stands as the last successful run left it.
   const published = failed ? mergeRunIndex(entry) : -1;
   if (published >= 0 && published < runs.length - 1) {
     const tail = runs.length - 1 - published;
-    const why = latest.infrastructure
-      ? 'Runner-Einrichtung fehlgeschlagen'
-      : (reason(latest.error) ?? latest.outcome);
+    const why = failure(latest) ?? latest.outcome;
     set('start', 'done');
     set('coding', 'done', `Nacharbeit ${tail} fehlgeschlagen: ${why}`);
     set(
@@ -270,27 +287,25 @@ export function pipeline(entry: QueueEntry): PipelineStep[] {
     return [...steps.values()];
   }
   if (latest.outcome === 'failed' || latest.outcome === 'cancelled' || latest.outcome === null) {
-    const why = latest.infrastructure
-      ? 'Runner-Einrichtung fehlgeschlagen (kostet keinen Versuch)'
-      : reason(latest.error);
+    const why = failure(latest);
     set(
       'coding',
       retryWaiting ? 'waiting' : 'failed',
-      join(attempt, why, retryWaiting && 'Wiederholung geplant'),
+      join(note, why, retryWaiting && 'Wiederholung geplant'),
     );
     return [...steps.values()];
   }
   if (latest.outcome === 'needs_approval') {
-    set('coding', 'person', join(attempt, 'Worker fragt nach Freigabe'));
+    set('coding', 'person', join(note, 'Worker fragt nach Freigabe'));
     return [...steps.values()];
   }
   const validationFailed = latest.validation && latest.validation !== 'passed';
   if (latest.outcome === 'blocked' && !validationFailed) {
-    set('coding', retryWaiting ? 'waiting' : 'person', join(attempt, 'Worker hat abgebrochen'));
+    set('coding', retryWaiting ? 'waiting' : 'person', join(note, 'Worker hat abgebrochen'));
     set('validation', latest.validation === 'passed' ? 'done' : 'skipped');
     return [...steps.values()];
   }
-  set('coding', 'done', attempt);
+  set('coding', 'done', note);
   if (validationFailed) {
     set(
       'validation',
@@ -391,26 +406,22 @@ export function runPipeline(entry: QueueEntry, index: number): PipelineStep[] {
   const set = (key: PipelineStepKey, state: StepState, note: string | null = null) => {
     steps.set(key, { key, label: stepLabels[key], state, note });
   };
-  const attempt = attemptNote(entry, run, index + 1);
+  const note = runNote(run, index + 1);
   set('start', 'done');
   if (run.active) {
-    set('coding', 'current', attempt);
+    set('coding', 'current', note);
     set('validation', 'pending', 'folgt im selben Lauf');
   } else if (run.outcome === 'failed' || run.outcome === 'cancelled' || run.outcome === null) {
-    set(
-      'coding',
-      'failed',
-      join(attempt, run.infrastructure ? 'Runner-Einrichtung fehlgeschlagen' : reason(run.error)),
-    );
+    set('coding', 'failed', join(note, failure(run)));
   } else if (run.outcome === 'needs_approval') {
-    set('coding', 'person', join(attempt, 'Worker fragt nach Freigabe'));
+    set('coding', 'person', join(note, 'Worker fragt nach Freigabe'));
   } else if (run.validation && run.validation !== 'passed') {
-    set('coding', 'done', attempt);
+    set('coding', 'done', note);
     set('validation', 'failed', reason(run.validation) ?? run.validation);
   } else if (run.outcome === 'blocked') {
-    set('coding', 'person', join(attempt, 'Worker hat abgebrochen'));
+    set('coding', 'person', join(note, 'Worker hat abgebrochen'));
   } else {
-    set('coding', 'done', attempt);
+    set('coding', 'done', note);
     set(
       'validation',
       run.validation === 'passed' ? 'done' : 'skipped',

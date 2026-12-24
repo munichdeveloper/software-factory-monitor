@@ -42,6 +42,7 @@ export const reasonLabels: Record<string, string> = {
     'Wrapper-Release passt nicht zur Laufzeit (Rollout über den SF Manager nötig)',
   EXECUTOR_INFRASTRUCTURE_FAILURE: 'Runner oder Workspace konnte nicht vorbereitet werden',
   RETAINED_RELEASE_EXPIRED: 'Lauf auf altem Release nach Ablauf beendet',
+  PROVIDER_EXHAUSTED: 'Kein Konto verfügbar (kostet keinen Versuch)',
   CHECK_FAILED: 'Unabhängige Validierung: Checks fehlgeschlagen',
   NO_PUBLISHABLE_CHANGES: 'Worker hat keine Änderungen erzeugt',
   VALIDATION_SETUP_FAILED: 'Validierungsumgebung konnte nicht aufgesetzt werden',
