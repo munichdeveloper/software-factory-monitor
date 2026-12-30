@@ -78,7 +78,7 @@ notifications:
         channel: null
         actors: [] # Always Bot accounts only; optional narrower login allow-list.
 
-# Optional independent AI merge reviewer; green CI alone never authorizes merging.
+# Optional independent AI merge reviewer; green CI alone never authorizes merging, except for the SF Manager's config pull requests.
 merge:
   enabled: true
   includeFactoryPRs: true
