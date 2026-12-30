@@ -1,6 +1,6 @@
 version: 1
 factory:
-  enabled: true # Deploy-only: no manager workflow is installed and every worker is off.
+  enabled: true # Coding, merge and deploy run through the Temporal runtime; no manager workflow is installed.
   scope: "Deploy the queue monitor; no managed tasks."
 manager:
   workflow: factory-manager.yml
